@@ -26,14 +26,18 @@ from axicavity_fem.gui.ui.result_renderer import Selection, ViewOptions  # noqa:
 from axicavity_fem.gui.ui.result_view import ResultView          # noqa: E402
 from axicavity_fem.gui.ui.results_panel import ResultsPanel      # noqa: E402
 
-SAMPLES = Path(__file__).resolve().parents[1] / "samples"
-TM0_SW = SAMPLES / "diel_simple1_SW_TM0_processed.h5"
-TM0_TW = SAMPLES / "s-band_1cell_TW_TM0_processed.h5"
-HOM_SW = SAMPLES / "s-band_1cell_SW_HOM_processed.h5"
-RAW = SAMPLES / "s-band_1cell_SW_TM0.h5"
+TM0_SW = TM0_TW = HOM_SW = RAW = None                 # _sample_files が入れる
 
-pytestmark = pytest.mark.skipif(not all(p.exists() for p in (TM0_SW, TM0_TW, HOM_SW, RAW)),
-                                reason="samples のサンプル結果なし")
+
+@pytest.fixture(autouse=True, scope="module")
+def _sample_files(sample_results):
+    """結果のファイルはテストの最初にその場で作る（3.0.2。公開ファイルの samples/ には結果を置かない）."""
+    global TM0_SW, TM0_TW, HOM_SW, RAW
+    TM0_SW = sample_results("diel_simple1_SW_TM0")
+    TM0_TW = sample_results("s-band_1cell_TW_TM0")
+    HOM_SW = sample_results("s-band_1cell_SW_HOM")
+    RAW = sample_results("s-band_1cell_SW_TM0")
+
 
 
 @pytest.fixture
@@ -88,7 +92,7 @@ def test_model_load_select_options_and_follow(env, tmp_path, qtbot):
     assert model.selection.mode == model.data.num_modes() - 1 and model.selection.phase == 120.0
     model.set_options(show_mesh=True, nz=8)
     assert options[-1].show_mesh and options[-1].nz == 8 and options[-1] == model.options
-    assert model.output_base("_anim").name == "s-band_1cell_TW_TM0_processed_anim_m1"
+    assert model.output_base("_anim").name == f"s-band_1cell_TW_TM0_processed_anim_m{model.data.num_modes() - 1}"
     assert model.output_base("").parent == TM0_TW.parent          # 外部 h5 はその隣
 
     # HOM を読むと E 線 off / ベクトル on（ver2.3 の既定）。プロジェクトの結果は exports/ に
@@ -127,9 +131,11 @@ def test_panel_controls_and_table(env, qtbot):
     assert not panel.n_combo.isVisible() and panel.phase_combo.isVisible() and panel.time_phase_spin.isVisible()
     assert panel.phase_combo.currentText() == "120°" and panel.mode_combo.count() == model.data.num_modes()
     headers = [panel.table.horizontalHeaderItem(j).text() for j in range(panel.table.columnCount())]
-    assert headers[:3] == ["#", "f [GHz]", "Q"] and "R/Q [Ω]" in headers and "v_g [m/s]" in headers
+    assert headers[:3] == ["#", "f [GHz]", "Q"] and "R/Q_eff [Ω]" in headers and "v_g [m/s]" in headers
+    assert "R/Q [Ω]" not in headers                         # 進行波は走行時間因子を含む量だけ
     assert panel.table.rowCount() == model.data.num_modes() and not panel.table_hint.isVisible()
-    assert panel.table.item(0, 1).text() == "2.856332"
+    assert float(panel.table.item(0, 1).text()) == pytest.approx(2.85635, abs=1e-4)      # 表は 6 桁（メッシュで最後の桁が揺れる）
+    assert len(panel.table.item(0, 1).text().split(".")[1]) == 6
     # 行を選ぶ → モードが変わる → コンボも追従。時間位相のスピン → 選択
     panel.table.selectRow(1)
     assert model.selection.mode == 1 and panel.mode_combo.currentIndex() == 1

@@ -9,14 +9,18 @@ ver1 では 2026 年 4 月以前まで、P_flow を「全要素 2D 域積分か�
 1/r を含む」誤った形で計算していた。次元的にも物理的にも誤りで、群速度の
 符号は合っていたが値が誤っていた。
 
-正しい P_flow は **z = z_min 断面のラインインテグラル** として求める。
+正しい P_flow は **断面を通る電力**（z = z_min 断面のラインインテグラル）。無損失の周期構造では z によらないので、
+**セル全体で平均した断面の電力** (1/L)∫_V S_z dV（被積分関数は r を掛けた S_z で、1/r ではない。L で割る）も同じ量。
 
 TM0 モード（軸対称、DOF: ψ = H_φ）の場合の解析式::
 
     S_z = ½ Re[E_r H_φ^*] = −1/(2 ω ε₀) · Im[(∂ψ/∂z) ψ^*]
     P_flow = ∫∫ S_z dA = −π / (ω ε₀) · ∫₀^{r_max} Im[(∂ψ/∂z) ψ^*] r dr
+           = (1/L) ∫∫∫ S_z dV = −π / (ω ε₀ L) · ∫∫ Im[(∂ψ/∂z) ψ^*] r dr dz
 
-（方位角積分 ∫₀^{2π} dφ = 2π を含む。詳細は PHYSICS_AND_CONVENTIONS.md。）
+（方位角積分 ∫₀^{2π} dφ = 2π を含む。詳細は PHYSICS_AND_CONVENTIONS.md。）TM0 の post は 3.0.2 から体積平均
+（``fem_tm0.post_process.tm0_p_flow_volume``）を使う。周期面が壁の鋭い先端を通ると、ラインインテグラルは先端の
+特異点のそばの ∂ψ/∂z を使い、v_g が −15〜−30% ずれた。体積平均は L dω/dθ と一致する。
 
 公開 API
 --------
@@ -26,8 +30,8 @@ TM0 モード（軸対称、DOF: ψ = H_φ）の場合の解析式::
 
 注意
 ----
-TM0 の P_flow 本実装（メッシュエッジ走査 + ∂ψ/∂z 計算）は ``fem_tm0/
-post_process.py`` 側で本モジュールのプリミティブを使って構築する。
+TM0 の P_flow 本実装（体積平均 ``tm0_p_flow_volume`` と、比較用に残すメッシュエッジ走査の ``tm0_p_flow_zmin``）は
+``fem_tm0/post_process.py`` 側で本モジュールのプリミティブを使って構築する。
 """
 
 from __future__ import annotations
@@ -95,8 +99,8 @@ def tm0_p_flow_coefficient(omega: float, eps0: float = EPS0) -> float:
         前置係数 ``−π / (ω ε₀)``.
 
     Note:
-        誘電体がポート断面にあるときは、``fem_tm0.post_process.tm0_p_flow_zmin``
-        が断面の各要素の寄与を ε_r で割る（この係数は真空のまま）。
+        誘電体があるときは、``fem_tm0.post_process.tm0_p_flow_volume``（と ``tm0_p_flow_zmin``）
+        が各要素の寄与を ε_r で割る（この係数は真空のまま）。
     """
     return -math.pi / (omega * eps0)
 

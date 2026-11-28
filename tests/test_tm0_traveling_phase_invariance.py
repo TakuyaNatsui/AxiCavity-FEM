@@ -344,7 +344,9 @@ def test_cli_post_is_idempotent_and_writes_real_scalars(sample_mesh, tmp_path):
         ref = compute_tm0_parameters(replace(direct, phase_results={theta: rec}),
                                      classify_boundaries(mesh.physical_groups, mesh.nodes)).per_phase[theta]
         for m, r in zip(modes, ref):
-            assert m["R_over_Q"] == pytest.approx(r.rq_eff, rel=1e-10)
+            assert m["R_over_Q_eff"] == pytest.approx(r.rq_eff, rel=1e-10)
+            assert m["Z_eff"] == pytest.approx(r.r_shunt_m, rel=1e-10)
+            assert not {"R_over_Q", "T", "Z"} & set(m)          # 進行波は T を含む量だけ
             assert m["U_stored"] == pytest.approx(r.stored_energy, rel=1e-10, abs=0)
             assert m["P_flow_zmin"] == pytest.approx(r.p_flow, rel=1e-10, abs=0)
 

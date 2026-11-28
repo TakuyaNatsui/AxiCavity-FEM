@@ -16,7 +16,14 @@ from pathlib import Path
 import gmsh
 import numpy as np
 
-from .boundary_groups import CANONICAL_NAMES, E_SHORT, PEC, canonical_bc_name, classify_boundaries
+from .boundary_groups import (
+    CANONICAL_NAMES,
+    E_SHORT,
+    PEC,
+    canonical_bc_name,
+    classify_boundaries,
+    warn_unknown_boundary_names,
+)
 from .edge_index import create_edge_index_map
 
 # 要素次数 → (gmsh 要素タイプ, 1 要素あたり節点数)
@@ -129,6 +136,7 @@ def load_mesh(filename: str | Path, element_order: int = 2) -> MeshData:
                 physical_groups[name] = group_node_idx
 
         physical_edges = _read_physical_edges(tag2idx)
+        warn_unknown_boundary_names(physical_edges, stacklevel=2)
 
         # 2D Physical Group → element ごとの region_id マッピング
         element_region_ids, region_names = _build_element_region_map(

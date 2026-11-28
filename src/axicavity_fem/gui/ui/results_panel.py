@@ -256,7 +256,7 @@ class ResultsPanel(ScrollPanel):
 
         self.phase_combo.clear()
         for p in data.phases(sel.n):
-            self.phase_combo.addItem(f"{p:g}°", p)
+            self.phase_combo.addItem(f"{float(p):.6f}".rstrip("0").rstrip(".") + "°", p)     # :g の 6 桁では近い位相が同じ表記になる
         if sel.phase is not None:
             self.phase_combo.setCurrentIndex(max(0, self.phase_combo.findData(sel.phase)))
         self.phase_label.setVisible(traveling)

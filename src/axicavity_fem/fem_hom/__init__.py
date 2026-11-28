@@ -4,6 +4,8 @@ from .field_recon import (
     HOMFieldReconstructor,
     calculate_E_theta_from_rE_theta,
     split_hom_dofs,
+    split_hom_dofs_rE,
+    theta_from_rE,
 )
 from .post_process import (
     HOMModeParameters,
@@ -28,6 +30,8 @@ __all__ = [
     "HOMFieldReconstructor",
     "calculate_E_theta_from_rE_theta",
     "split_hom_dofs",
+    "split_hom_dofs_rE",
+    "theta_from_rE",
     "HOMModeParameters",
     "HOMParameters",
     "calc_p_flow_hom",

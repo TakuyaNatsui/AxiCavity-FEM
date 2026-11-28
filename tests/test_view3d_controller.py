@@ -17,11 +17,16 @@ from axicavity_fem.gui.ui.result_model import ResultModel          # noqa: E402
 from axicavity_fem.gui.ui.view3d_scene import View3DOptions        # noqa: E402
 from axicavity_fem.gui.ui.view3d_window import ANIMATION_FRAMES, View3DController, View3DPanel, is_available  # noqa: E402
 
-SAMPLES = Path(__file__).resolve().parents[1] / "samples"
-TM0_TW = SAMPLES / "s-band_1cell_TW_TM0_processed.h5"
-HOM_SW = SAMPLES / "s-band_1cell_SW_HOM_processed.h5"
+TM0_TW = HOM_SW = None                               # _sample_files が入れる
 
-pytestmark = pytest.mark.skipif(not (TM0_TW.exists() and HOM_SW.exists()), reason="サンプル結果なし")
+
+@pytest.fixture(autouse=True, scope="module")
+def _sample_files(sample_results):
+    """結果のファイルはテストの最初にその場で作る（3.0.2。公開ファイルの samples/ には結果を置かない）."""
+    global TM0_TW, HOM_SW
+    TM0_TW = sample_results("s-band_1cell_TW_TM0")
+    HOM_SW = sample_results("s-band_1cell_SW_HOM")
+
 
 
 class FakeScene:

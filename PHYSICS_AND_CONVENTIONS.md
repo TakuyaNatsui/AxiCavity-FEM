@@ -215,6 +215,11 @@ H_r = \frac{j}{\omega\mu_0}\left(\frac{n}{r}E_z - \frac{\partial E_\theta}{\part
 
 1次 Nédélec では $(\nabla \times \boldsymbol{E})_{zr} = (e_{z1} + e_{z2} + e_{z3}) / A_\text{elem}$ （定数。$A_\text{elem}$ は要素の面積）。
 
+要素の中の $E_\theta$ は、FEM の節点 DOF $s = rE_\theta$ を形状関数で補間して $E_\theta = s/r$、$\partial E_\theta/\partial z = (1/r)\,\partial s/\partial z$、
+$\partial(rE_\theta)/\partial r = \partial s/\partial r$ とする（要素行列と同じ補間。`field_recon.theta_from_rE`）。場の再構成・$U$・$P_\text{loss}$・$P_\text{flow}$ が
+同じ式を使う。3.0.1 までは節点で $E_\theta = s/r$ に直してから補間していたので、要素の中で $r$ が大きく変わる所（半径が要素の大きさより
+小さい内導体の上の要素）で解いた場と違い、壁損失が大きく出た（半径 2 mm の同軸、$h$ = 5 mm の TE11 で $Q$ −49%。CHANGELOG）。
+
 ### 軸上 ($r = 0$) の磁場の正しい扱い
 
 $H_r$ と $H_z$ の式には $1/r$ 項が含まれるため、$r \to 0$ で不定形 $0/0$ が生じる場合がある。
@@ -254,8 +259,14 @@ $$H_r\big|_{r=0} = \frac{j}{\omega\mu_0}\left(jn\frac{\partial E_z}{\partial r}\
 > $H_\theta$ は要素の $\partial_z E_r - \partial_r E_z$ から直接求まる。2 次要素で、ピルボックスの TM110、導波管セルの TM11・TE11 の解析解と振幅で $h$ = 2 mm なら 0.35% 以内、$h$ = 4 mm なら 0.7% 程度、複素数で 2 mm なら 2% 程度。1 次要素の $H_\theta$ は要素で一定なので、軸上の値は収束しない（1 mm で典型 16%）。
 > 3.0.0 までは $n \ge 1$ で $H_r = (j/\omega\mu_0)(-\partial E_\theta/\partial z)$ として $n\,\partial E_z/\partial r$ の項を落としていた（TM110 でほぼ 0、TM11 で真値の 0.3 倍程度）。
 > $P_\text{loss}$ と $P_\text{flow}$ は軸上を評価しない。
-> $n = 1$ の軸上の節点の $E_\theta$ は $E_r$（節点を囲む要素の平均）とする（$E_\phi = jE_r$、コアの変数で $E_\theta = E_r$）。節点 DOF は $rE_\theta = 0$ なので $E_\theta$ はここからは決まらない。3.0.0 までは隣接節点の平均だった。この置き換えは場の再構成だけで、工学量（$U$、$P_\text{loss}$、$P_\text{flow}$）は通らない。
-> 軸から要素の最長の辺の 5% より近い点は、$H_z$ と $H_r$ を軸上と同じく正則性で決める（$(n/r)$ の項は 0/0 に近く、3.0.0 までは $h$ = 2 mm の $r = 0.1$ mm で $H_z$ が最大の $H$ の 400% に達した）。対象は軸に頂点が接する要素だけで、軸の無いメッシュ（細い内導体）には効かない。修正後は 2 次要素の $h$ = 2 mm、$n = 1$ で $H_r$ の振幅 0.7%、複素数で帯のすぐ外は最大 11%、$H_z$ 6% 以内。$n \ge 2$ の帯のすぐ外は 2 mm で最大の $H$ の 30〜40%（$n/r$ が雑音を増幅する）。1 次要素の軸の近くは信頼できない。
+> 軸上ちょうどの $\boldsymbol{E}$ と $H_\theta$ も正則性で決める: $n = 1$ は一様な横向きの場なので $E_\theta = E_r$（$E_\phi = jE_r$。節点 DOF は $rE_\theta = 0$ なので $E_\theta$ はここからは決まらない。3.0.0 までは隣接節点の平均）、
+> $n = 0$ は横向きの成分 $E_r$・$H_\theta$ が 0、$n \ge 2$ は全成分が 0（3.0.2 から。3.0.1 までは要素の値のままで最大値の 1% 程度）。これは場の再構成だけで、工学量（$U$、$P_\text{loss}$、$P_\text{flow}$）は通らない。
+> 軸から要素の最長の辺の 5% より近い点は、$H_r$ を軸上と同じく正則性で決める（$(n/r)$ の項は 0/0 に近く、3.0.0 までは $h$ = 2 mm の $r = 0.1$ mm で $H_z$ が最大の $H$ の 400% に達した）。
+> さらに軸に頂点が接する要素の中で、軸から要素の最長の辺の半分より近い点の $H_z$（$n \ge 1$）と $H_r$（$n \ge 2$）は、その距離 $r_c$ での値から正則性 $H_z \propto r^n$、$H_r \propto r^{n-1}$ で縮める（3.0.2）。$n = 1$ の $H_r$（$r$ の偶関数）は軸上の値と $r_c$ での値を $(r/r_c)^2$ で結ぶ。
+> 表示用の $E_\theta$ は軸上の節点の $rE_\theta$ を 0 として補間する（軸の両端の節点は端面のラベルに従い固定しないことがあり、DOF に残る丸めの値が $1/r$ で大きくなる。工学量は解いた DOF のまま）。
+> $(n/r)$ の項が要素の値のわずかな食い違いを $1/r$ で大きくするためで、3.0.1 は $n \ge 2$ の帯のすぐ外で 2 mm メッシュの最大の $H$ の 30〜40% に達していた。
+> 2 次要素、$h$ = 2 mm の導波管セルで、$H_z$ は $r$ = 0.2 mm まで最大の $H$ の 0.2% 以内、どこでも 1.8% 以内（TE11・TM11・TE21・TM21）、$n \ge 2$ の $H_r$ は 0.6% 以内、$n = 1$ の $H_r$ は複素数で 2% 以内（3.0.1 は 2.9%）。
+> 対象は軸に頂点が接する要素だけで、軸の無いメッシュ（細い内導体）には効かない。1 次要素の軸の近くは信頼できない（1 mm メッシュで $H_r$ が軸上の値の数倍、$H_z$ が 40%）。
 
 ---
 
@@ -276,6 +287,8 @@ $$U = \frac{1}{2}\varepsilon_0 \cdot 2\pi \int\!\!\int \varepsilon_r |\tilde{E}|
     = \pi\varepsilon_0 \int\!\!\int \varepsilon_r |\tilde{E}|^2\, r\, dz\, dr$$
 
 定在波でも進行波でも係数は $1/2$（ピーク振幅に対する全エネルギー）。3.0.0 までの HOM は定在波だけ係数が 1 で、$U$・$Q_\text{wall}$・$P_\text{diel}$ が 2 倍だった（$n = 0$ で $\tan\delta = 0$ なら $Q$ も。CHANGELOG）。
+$E_\theta$ は §5 のとおり $rE_\theta$ の補間から求めるので、直線の要素だけのメッシュでは $U = \pi\varepsilon_0\,\mathrm{Re}(\boldsymbol{v}^\dagger\mathbf{M}\boldsymbol{v})$（解いた場そのものの
+エネルギー）と丸め誤差で一致する（3.0.1 までは節点の $E_\theta$ の補間で、細い内導体の同軸で $4\times10^{-4}$ ずれた）。
 
 > **規約の一貫性**: TM0 は $\mu_0|H|^2$、HOM は $\varepsilon_0|E|^2$ を使うが、
 > 共振時のエネルギー等分配 ($U_E = U_H$) から両者は一致する。
@@ -332,7 +345,7 @@ $$Q_\text{diel} = \frac{\sum_e \varepsilon_r^{(e)} \int_e |\tilde{E}|^2\, r\, dA
 - 摂動法はモード形状の変化を無視する近似であり、$\tan\delta \ll 1$
   （目安 $\lesssim 0.05$）で有効。固有値問題は実数のままで、
   eigsh / PARDISO 経路・計算時間に影響しない。
-- $R_\text{shunt}$・$\alpha$（減衰定数）は従来どおり**壁損失ベース**のまま。
+- $Z$・$Z_\text{eff}$（シャントインピーダンス）・$\alpha$（減衰定数）は従来どおり**壁損失ベース**のまま。
 - $\mu_r$ と磁性損失 $\tan\delta_m$ は未対応（スコープ外）。
 
 ### 実効電圧 $V_\text{eff}$
@@ -348,14 +361,23 @@ V_\text{acc} = \left|\int_0^L \tilde{E}_z(z, r=0)\, dz\right|$$
 - シンクロナス条件では $E_z \propto e^{-jkz}$（前進波）なので積分が最大になる
 - 軸に誘電体があるときの $\tilde{E}_z$ は $\frac{1}{j\omega\varepsilon_0\varepsilon_r}\cdot 2\,\partial_r H_\phi$ で、要素の $\varepsilon_r$ で割る。軸を横切る界面では $D_z$ が連続なので $E_z$ が跳ぶ。規格化（§4）もこの値で行う。3.0.0 までは $\varepsilon_r$ で割っていなかった（CHANGELOG）
 
-### シャントインピーダンス
+### R/Q とシャントインピーダンス
 
-$$R_\text{eff} = \frac{V_\text{eff}^2}{P_\text{loss}}, \quad
-\frac{R}{Q} = \frac{V_\text{eff}^2}{\omega\, U}$$
+走行時間因子 $T = V_\text{eff}/V_\text{acc}$ を使って（post の `R_over_Q`・`R_over_Q_eff`・`T`・`Z`・`Z_eff`）：
 
-進行波構造では単位長あたりの量 $r = R_\text{eff} / L_\text{cell}$ [Ω/m] を用いる。
+$$\frac{R}{Q} = \frac{V_\text{acc}^2}{\omega\, U}, \quad
+\left(\frac{R}{Q}\right)_\text{eff} = \frac{V_\text{eff}^2}{\omega\, U} = \frac{R}{Q}\,T^2, \quad
+Z = \frac{V_\text{acc}^2}{P_\text{loss}\, L}, \quad
+Z_\text{eff} = \frac{V_\text{eff}^2}{P_\text{loss}\, L} = Z\,T^2$$
 
-> **規格化によらない量**: Q・R/Q・$R_\text{eff}$・$r$・$v_g$・$\alpha$ は $|\boldsymbol{u}|^2$ の比なので規格化係数によらない。U・P_loss・P_diel・P_flow は $|\boldsymbol{u}|^2$、V_eff・V_acc は $|\boldsymbol{u}|$ に比例するので、絶対値は、TM0 では §4 の規格化（軸上ピーク 1 V/m）での値、HOM では保存された固有ベクトルの値（$\boldsymbol{v}^\dagger\mathbf{M}\boldsymbol{v} = 1$ で $U \approx \pi\varepsilon_0$）である。
+- R/Q は 1 セル（メッシュ全体）あたりの [Ω]、Z・Z_eff は単位長あたりの [Ω/m]（$L$ = メッシュの z の長さ）。
+  $Z = (R/Q)\,Q_\text{wall}/L$。いずれも電圧の 2 乗を損失で割る加速器の規約（回路の規約の 2 倍）。
+- $P_\text{loss}$ は**壁損失**だけ（誘電体損失 $P_\text{diel}$ は含めない）。
+- **進行波**では $V_\text{acc}$ がセルの区切り方で変わり $T$ が 1 を超えることもあるので、$T$ を含む
+  $(R/Q)_\text{eff}$ と $Z_\text{eff}$（$= r$、単位長あたりのシャントインピーダンス）だけを出す。
+- 3.0.1 までの `R_over_Q` は $(R/Q)_\text{eff}$ だった。古い結果を読むときはこの名前に読み替える（CHANGELOG）。
+
+> **規格化によらない量**: Q・R/Q・$(R/Q)_\text{eff}$・$T$・$Z$・$Z_\text{eff}$・$v_g$・$\alpha$ は $|\boldsymbol{u}|^2$ の比なので規格化係数によらない。U・P_loss・P_diel・P_flow は $|\boldsymbol{u}|^2$、V_eff・V_acc は $|\boldsymbol{u}|$ に比例するので、絶対値は、TM0 では §4 の規格化（軸上ピーク 1 V/m）での値、HOM では保存された固有ベクトルの値（$\boldsymbol{v}^\dagger\mathbf{M}\boldsymbol{v} = 1$ で $U \approx \pi\varepsilon_0$）である。
 
 ### 群速度と減衰定数（進行波のみ）
 
@@ -366,7 +388,16 @@ $$v_g = \frac{P_\text{flow} \cdot L_\text{cell}}{U}, \quad
 
 ### $P_\text{flow}$ の計算方法
 
-$P_\text{flow}$ はポインティングベクトルの $z$ 成分を $z = z_\text{min}$ 断面で面積分して求める。
+$P_\text{flow}$ は断面を通る電力、ポインティングベクトルの $z$ 成分の断面の面積分である。HOM は $z = z_\text{min}$ 断面で面積分する。
+TM0 は 3.0.2 から、無損失の周期構造では断面の電力が $z$ によらないことを使い、**セル全体で平均した断面の電力**
+
+$$P_\text{flow} = \frac{1}{L_\text{cell}}\int_V S_z\, dV = -\frac{\pi}{\omega\varepsilon_0 L_\text{cell}}\sum_e \frac{1}{\varepsilon_r^{(e)}}\int_e \mathrm{Im}\!\left[\frac{\partial\psi}{\partial z}\psi^*\right] r\, dr\, dz$$
+
+で求める（`fem_tm0/post_process.py: tm0_p_flow_volume`。7 点則、2 次要素はアイソパラメトリック）。被積分関数は $r$ を掛けた $S_z$ で、下の旧実装の誤り（$1/r$）とは違う。
+$z_\text{min}$ のラインインテグラルは周期面が壁の鋭い先端を通ると先端の特異点のそばの $\partial\psi/\partial z$ を使い、$v_g$・$\alpha$ が −15〜−30% ずれ $h^{0.5}$ でしか縮まなかった
+（刃型のアイリス 5°、厚さ 0.04 mm の箔。丸いアイリスの S バンドのセルでも 5 mm メッシュで +2.1%、一様な導波管で 2.5 mm メッシュで +0.1%）。
+体積平均の $v_g = P_\text{flow} L_\text{cell}/U$ は、2 次要素なら分散関係の微分 $L\,d\omega/d\theta$ と $2\times10^{-4}$ 以内で一致する（1 次要素は 2.5 mm で 0.5% 程度、$h^2$ で縮む）。
+以下の断面の式は TM0 の定義と比較用の `tm0_p_flow_zmin`、HOM の実装である。
 
 TM0 モードでは $\psi = H_\phi$（DOF）、$E_r = \frac{j}{\omega\varepsilon_0}\frac{\partial\psi}{\partial z}$ なので、
 
@@ -385,7 +416,7 @@ $$\boxed{P_\text{flow} = \frac{\pi}{\omega\mu_0}\int_0^{r_\text{max}} \left\{\ma
 
 > 3.0.0 までの実装は第 2 項が実部で、$E_z$ を持つ $n \ge 1$ の進行波の $P_\text{flow}$・$v_g$・$\alpha$ が誤っていた（CHANGELOG）。
 
-#### FEM による数値実装（`fem_tm0/post_process.py: tm0_p_flow_zmin`）
+#### 断面のラインインテグラルの数値実装（`fem_tm0/post_process.py: tm0_p_flow_zmin`。3.0.1 までの TM0 と HOM）
 
 1. $z = z_\text{min}$ に属するノードを座標で特定（許容誤差 $= L_\text{cell} \times 10^{-6}$）
 2. 全要素を走査し、$z_\text{min}$ 境界に乗るエッジを収集（重複排除）
@@ -406,9 +437,11 @@ $$\boxed{P_\text{flow} = \frac{\pi}{\omega\mu_0}\int_0^{r_\text{max}} \left\{\ma
 
 $$v_g^\text{FD} = \frac{L_\text{cell}\cdot 2\pi\,\Delta f}{\Delta\theta}$$
 
-Sバンド加速空洞 1 セル（$L = 35\ \text{mm}$）で $\theta = 119°$, $121°$ の中心差分を $\theta = 120°$ の $P_\text{flow}$ 法と比較したところ、
-全 10 モードにわたる $P_\text{flow}$ 法との差は、$h$ = 1.25 mm で最大 0.004 $c$、サンプルの 5 mm メッシュで最大 0.015 $c$ で、メッシュとともに小さくなる。
+Sバンド加速空洞 1 セル（$L = 35\ \text{mm}$）で $\theta = 119.5°$, $120.5°$ の中心差分を $\theta = 120°$ の $P_\text{flow}$ 法と比較したところ、
+TM0 の体積平均（3.0.2）は低い 3 モードで $h$ = 5 / 2.5 / 1.25 / 0.6 mm のどれでも相対 $1.3\times10^{-4}$ 以内（差分の打ち切り誤差の大きさ。`tests/test_tm0_group_velocity.py`）。
+3.0.1 までの $z_\text{min}$ のラインインテグラルは最低次で +2.1 / +1.5 / +0.7 / +0.2%、2 番目のモードで 5 mm に +8.3% だった。
 HOM の $n$ = 1, 2 では、同じセルのサンプルのメッシュ、モード 0〜5 で差は 0.005 $c$ 以内（$\theta$ = 119°, 121° の差分。`tests/test_hom_post_analytic.py` は 0.003 $c$ か相対 3.5% の大きい方を許容として監視する）。
+HOM のラインインテグラルは周期面が刃型の先端を通っても崩れず、2.5 mm メッシュで 0.1〜2% で、メッシュとともに小さくなる。
 
 ---
 

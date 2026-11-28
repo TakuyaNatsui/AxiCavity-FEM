@@ -48,9 +48,16 @@ from axicavity_fem.gui.ui.result_renderer import (              # noqa: E402
 from test_ui_main_window import SAMPLES, draw_rectangle, win   # noqa: E402, F401  (fixture)
 from test_ui_results import env                                 # noqa: E402, F401  (fixture)
 
-TM0_SW = SAMPLES / "diel_simple1_SW_TM0_processed.h5"
-TM0_TW = SAMPLES / "s-band_1cell_TW_TM0_processed.h5"
-HOM_SW = SAMPLES / "s-band_1cell_SW_HOM_processed.h5"
+TM0_SW = TM0_TW = HOM_SW = None                      # _sample_files が入れる
+
+
+@pytest.fixture(autouse=True, scope="module")
+def _sample_files(sample_results):
+    """結果のファイルはテストの最初にその場で作る（3.0.2。公開ファイルの samples/ には結果を置かない）."""
+    global TM0_SW, TM0_TW, HOM_SW
+    TM0_SW = sample_results("diel_simple1_SW_TM0", legacy=True)      # 3.0.1 までの post の名前（読み替えの試験）
+    TM0_TW = sample_results("s-band_1cell_TW_TM0")
+    HOM_SW = sample_results("s-band_1cell_SW_HOM")
 
 
 def test_01_exit_asks_to_save(qtbot, win, monkeypatch):
@@ -200,21 +207,17 @@ def test_10_traveling_wave_uses_selected_phase(tmp_path):
 
 
 def test_11_r_over_q_and_v_eff_are_listed(env, qtbot):
-    if not TM0_SW.exists():
-        pytest.skip("サンプル結果なし")
     keys = [k for k, _n, _u in MODE_COLUMNS]
-    assert "R_over_Q" in keys and "V_eff" in keys
+    assert "R_over_Q" in keys and "R_over_Q_eff" in keys and "V_eff" in keys
     rows = mode_rows(ResultData(TM0_SW))
-    assert rows[0]["R_over_Q"] > 0 and rows[0]["V_eff"] > 0
+    assert rows[0]["R_over_Q_eff"] > 0 and rows[0]["V_eff"] > 0            # 3.0.1 までの post（R/Q_eff として読む）
     store, project, model, view, panel = env
     assert model.load_file(TM0_SW)
     headers = [panel.table.horizontalHeaderItem(j).text() for j in range(panel.table.columnCount())]
-    assert "R/Q [Ω]" in headers and "V_eff [V]" in headers
+    assert "R/Q_eff [Ω]" in headers and "V_eff [V]" in headers
 
 
 def test_12_e_wall_is_hidden_for_hom(env, qtbot):
-    if not (TM0_SW.exists() and HOM_SW.exists()):
-        pytest.skip("サンプル結果なし")
     store, project, model, view, panel = env
     assert model.load_file(TM0_SW) and not panel.e_wall_check.isHidden()
     assert model.load_file(HOM_SW) and panel.e_wall_check.isHidden() and panel.lines_check.isHidden()
@@ -227,8 +230,6 @@ def test_12_e_wall_is_hidden_for_hom(env, qtbot):
 
 
 def test_13_gif_can_be_cancelled(tmp_path, monkeypatch, qtbot):
-    if not TM0_TW.exists():
-        pytest.skip("サンプル結果なし")
     renderer = ResultRenderer(ResultData(TM0_TW))
     out = tmp_path / "a.gif"
     assert not render_gif(renderer, Selection(), ViewOptions(), out, n_frames=6, progress=lambda i, n: i < 1)

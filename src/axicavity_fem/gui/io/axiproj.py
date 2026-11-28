@@ -322,6 +322,11 @@ def read_result(result_dir: str | Path) -> Optional[ResultEntry]:
     if entry.status == "done" or entry.has_output:
         summary = meta.get("summary")
         entry.summary = summary if isinstance(summary, dict) else None
+        if entry.summary is not None:
+            from ...shared.hdf5_io import upgrade_legacy_post
+            for mode in entry.summary.get("modes") or []:
+                if isinstance(mode, dict):
+                    upgrade_legacy_post(mode)       # 3.0.1 までの R_over_Q は R/Q_eff
     return entry
 
 

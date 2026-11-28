@@ -144,7 +144,7 @@ def mesh_preview_data(mesh, geom: MultiRegionGeometry) -> tuple[dict, dict]:
     region_ids = mesh.element_region_ids
     arrays["region_ids"] = (np.asarray(region_ids, dtype=np.int32) if region_ids is not None
                             else np.full(len(simplices), -1, dtype=np.int32))
-    bc_segments = bc_boundary_segments(mesh.elements, nodes, mesh.physical_groups, order)
+    bc_segments = bc_boundary_segments(mesh.elements, nodes, mesh.physical_groups, order, mesh.physical_edges)
     bc_counts: dict[str, int] = {}
     for name in BC_NAMES:
         segs = bc_segments.get(name, [])

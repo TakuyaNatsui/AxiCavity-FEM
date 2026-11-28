@@ -712,7 +712,9 @@ def test_cli_post_matches_the_api_with_dielectric_on_the_axis(tmp_path, analysis
     with_eps = next(iter(compute_tm0_parameters(res, classification, conductivity=_SIGMA, eps_r_per_element=eps).per_phase.values()))[0]
     no_eps = next(iter(compute_tm0_parameters(res, classification, conductivity=_SIGMA).per_phase.values()))[0]
     assert stored[0]["U_stored"] == pytest.approx(with_eps.stored_energy, rel=1e-6, abs=0)
-    assert stored[0]["R_over_Q"] == pytest.approx(with_eps.rq_eff, rel=1e-6, abs=0)
+    assert stored[0]["R_over_Q_eff"] == pytest.approx(with_eps.rq_eff, rel=1e-6, abs=0)
+    if analysis == "standing":
+        assert stored[0]["R_over_Q"] == pytest.approx(with_eps.rq_apparent, rel=1e-6, abs=0)
     assert abs(with_eps.rq_eff / no_eps.rq_eff - 1.0) > 0.5        # ε_r を落とすと 16 倍なので区別できる
 
 

@@ -18,12 +18,23 @@ from scipy.sparse import coo_matrix, csr_matrix
 from scipy.spatial import KDTree
 
 from ..physics_core.pbc_phase import pbc_phase_factor_deg
-from ..shared.boundary_groups import BoundaryClassification
+from ..shared.boundary_groups import BoundaryClassification, axis_tolerance, mesh_tolerance
 
 
-def find_nodes_on_r0_boundary(nodes: np.ndarray, r_threshold: float = 1e-6):
-    """対称軸 r=0 上の節点インデックスのリストを返す."""
+def find_nodes_on_r0_boundary(nodes: np.ndarray, r_threshold: float | None = None):
+    """対称軸 r=0 上の節点インデックスのリストを返す.
+
+    ``r_threshold`` を省くと :func:`~axicavity_fem.shared.boundary_groups.axis_tolerance`（節点どうしの最短距離の
+    1e-2 倍、上限 1 µm）。3.0.1 までは 1 µm 固定で、約 3 µm より細かいメッシュでは軸のそばの節点も軸に数えた。
+    """
+    if r_threshold is None:
+        r_threshold = axis_tolerance(nodes)
     return [i for i, p in enumerate(nodes) if abs(p[1]) < r_threshold]
+
+
+def periodic_plane_tolerance(nodes: np.ndarray) -> float:
+    """周期面（z_min・z_max）の判定と節点の対の許容 [m]（節点どうしの最短距離の 1e-2 倍、上限 10 nm）."""
+    return mesh_tolerance(nodes, 1e-8)
 
 
 def build_dirichlet_nodes(
@@ -39,16 +50,18 @@ def build_dirichlet_nodes(
     return sorted(dirichlet)
 
 
-def identify_periodic_boundaries(nodes: np.ndarray, tol: float = 1e-8):
+def identify_periodic_boundaries(nodes: np.ndarray, tol: float | None = None):
     """z 軸に垂直な直線端 (z_min, z_max) で同一 r を持つ周期境界ペアを抽出する.
 
     Args:
         nodes: 節点座標 (N, 2). 各行は ``[z, r]``。
-        tol: 座標比較の許容誤差。
+        tol: 座標比較の許容誤差。``None`` なら :func:`periodic_plane_tolerance`（3.0.1 までは 10 nm 固定）。
 
     Returns:
         ``(node_idx_zmin, node_idx_zmax)`` のリスト（r=0 軸上の節点は除外）。
     """
+    if tol is None:
+        tol = periodic_plane_tolerance(nodes)
     z_coords = nodes[:, 0]
     r_coords = nodes[:, 1]
     z_min, z_max = np.min(z_coords), np.max(z_coords)

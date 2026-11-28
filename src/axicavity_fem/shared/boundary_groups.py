@@ -38,6 +38,23 @@ def canonical_bc_name(raw_name: str) -> str:
     return _ALIASES.get(raw_name, raw_name)
 
 
+def unknown_boundary_names(names) -> list[str]:
+    """境界（1D）の PhysicalGroup の名前のうち、BC として認識しないもの（PEC / E-short / M-short / Dirichlet / None 以外）."""
+    return sorted({str(n) for n in names if canonical_bc_name(str(n)) not in CANONICAL_NAMES and str(n) != BC_NONE})
+
+
+def warn_unknown_boundary_names(names, stacklevel: int = 3) -> None:
+    """外部メッシュの境界の名前が BC として認識できないとき知らせる（3.0.1 までは黙って無視した）."""
+    unknown = unknown_boundary_names(names)
+    if unknown:
+        import warnings
+
+        warnings.warn(
+            f"[mesh] 境界の物理グループ {', '.join(repr(n) for n in unknown)} は PEC / E-short / M-short / None の"
+            "どれでもないので、境界条件として使いません（TM0 では損失のない電気壁、HOM では磁気壁になり、壁損失にも"
+            "入りません）。名前を確かめてください。", UserWarning, stacklevel=stacklevel)
+
+
 @dataclass
 class BoundaryClassification:
     """物理グループを正規 BC 名ごとの節点集合に整理した結果.
@@ -60,23 +77,46 @@ class BoundaryClassification:
     physical_groups: dict[str, np.ndarray] = field(default_factory=dict)
 
 
-def find_axis_nodes(nodes: np.ndarray, r_threshold: float = 1e-6) -> np.ndarray:
+def mesh_tolerance(nodes: np.ndarray, upper: float) -> float:
+    """座標の比較に使う許容 [m]: 節点どうしの最短距離の 1e-2 倍（``upper`` を超えない）.
+
+    絶対値の許容（軸 1 µm・周期面 10 nm）だと、許容に近い大きさのメッシュで軸のそばの節点を軸の上と取り違えた
+    （R = 40 µm、h = 2 µm で周波数 +9.4×10⁻⁴。3.0.2 で修正）。普通のメッシュでは ``upper`` のまま。
+    """
+    pts = np.asarray(nodes, dtype=float)[:, :2]
+    if len(pts) < 2:
+        return upper
+    from scipy.spatial import cKDTree
+
+    dist, _ = cKDTree(pts).query(pts, k=2)
+    gaps = dist[:, 1][dist[:, 1] > 0.0]
+    return upper if len(gaps) == 0 else min(upper, 1e-2 * float(np.min(gaps)))
+
+
+def axis_tolerance(nodes: np.ndarray) -> float:
+    """軸 r = 0 の判定の許容 [m]（:func:`mesh_tolerance`、上限 1 µm）."""
+    return mesh_tolerance(nodes, 1e-6)
+
+
+def find_axis_nodes(nodes: np.ndarray, r_threshold: float | None = None) -> np.ndarray:
     """対称軸 r=0 上の節点インデックスを返す.
 
     Args:
         nodes: 節点座標 (N, 2). 各行は ``[z, r]``。
-        r_threshold: r 座標がこの値未満なら軸上とみなす。
+        r_threshold: r 座標がこの値未満なら軸上とみなす。``None`` なら :func:`axis_tolerance`。
 
     Returns:
         軸上節点インデックスの ``np.ndarray``。
     """
+    if r_threshold is None:
+        r_threshold = axis_tolerance(nodes)
     return np.where(np.abs(nodes[:, 1]) < r_threshold)[0]
 
 
 def classify_boundaries(
     physical_groups: dict[str, np.ndarray],
     nodes: np.ndarray,
-    r_threshold: float = 1e-6,
+    r_threshold: float | None = None,
     strict: bool = False,
 ) -> BoundaryClassification:
     """PhysicalGroup を正規 BC 名ごとに分類する.
@@ -84,7 +124,7 @@ def classify_boundaries(
     Args:
         physical_groups: ``{name: np.ndarray(node_indices)}``。
         nodes: 節点座標 (N, 2)。軸検出に使う。
-        r_threshold: 軸 r=0 判定の閾値。
+        r_threshold: 軸 r=0 判定の閾値。``None`` なら :func:`axis_tolerance`。
         strict: True のとき未知の境界グループ名でエラーを送出する。
             False のとき警告ログのみ（``Domain`` 等の体積グループは無視）。
 
@@ -148,6 +188,31 @@ def _boundary_edges_with_mid(simplices, elem_order):
     return boundary, edge_mid
 
 
+def _line_keys(physical_edges, bc):
+    """線要素（``{name: (m, 2)}``）のうち正規名が ``bc`` の辺 ``{(a, b)}``（a < b）. 線要素の情報が無ければ None."""
+    if physical_edges is None:
+        return None
+    keys = set()
+    for name, pairs in physical_edges.items():
+        if canonical_bc_name(str(name)) == bc:
+            keys.update((int(min(a, b)), int(max(a, b))) for a, b in np.asarray(pairs, dtype=int).reshape(-1, 2))
+    return keys
+
+
+def _on_wall_line(key, nodes, edge_mid, line_keys) -> bool:
+    """外周辺 ``key`` がその BC の線の上か（解析の壁の判定 ``mesh_loader._wall_edge_test`` と同じ規則。3.0.2）.
+
+    両端がその BC の節点でも、要素 1 つの幅の隙間を渡る辺は線の上ではない。2 次要素は中点の節点も集合にあるか、
+    1 次要素はメッシュの線要素（無ければ両端の節点）で決める。
+    """
+    if key[0] not in nodes or key[1] not in nodes:
+        return False
+    mid = edge_mid.get(key)
+    if mid is not None:
+        return mid in nodes
+    return key in line_keys if line_keys is not None else True
+
+
 def _segments_from_edges(verts, edge_keys, edge_mid):
     """辺キー列から描画用 ``(segments, edges)`` を作る（2 次は中点経由のポリライン）."""
     segments = []
@@ -165,7 +230,7 @@ def _segments_from_edges(verts, edge_keys, edge_mid):
     return segments, edges
 
 
-def pec_boundary_geometry(simplices, vertices, physical_groups, elem_order):
+def pec_boundary_geometry(simplices, vertices, physical_groups, elem_order, physical_edges=None):
     """PEC 境界の描画用幾何 ``(segments, edges)`` を返す（matplotlib 非依存）.
 
     GUI（Result Viewer）とレポート（plot_hom/plot_tm0）で共用するための純粋関数。
@@ -175,6 +240,7 @@ def pec_boundary_geometry(simplices, vertices, physical_groups, elem_order):
         vertices: 節点座標 (N, 2) = [z, r]。
         physical_groups: ``{name: node_indices}``（None/空可）。
         elem_order: 要素次数（2 のとき辺中点ノードを使う）。
+        physical_edges: メッシュの線要素 ``{name: (m, 2)}``（1 次要素の壁の判定。None なら両端の節点で決める）。
 
     Returns:
         ``(segments, edges)``。
@@ -183,7 +249,8 @@ def pec_boundary_geometry(simplices, vertices, physical_groups, elem_order):
         - ``edges``: 電場ベクトル用記述 ``{"mid": 中点番号 or None, "a", "b": 端点,
           "coord": (z, r) 中点座標}`` のリスト。
 
-    対象はメッシュ外周辺（1 要素のみが共有する辺）のうち両端が PEC ノードのもの。
+    対象はメッシュ外周辺（1 要素のみが共有する辺）のうち PEC の線の上のもの（:func:`_on_wall_line`。3.0.1 までは
+    両端が PEC の節点なら描いたので、PEC の間を要素 1 つで渡る辺も壁に見えた）。
     E-short（対称電気壁）は物理的 PEC 壁ではないため含めない。physical_groups が
     無い／PEC が無い場合は外周辺すべてにフォールバックする。
     """
@@ -197,7 +264,8 @@ def pec_boundary_geometry(simplices, vertices, physical_groups, elem_order):
     except Exception:  # noqa: BLE001
         wall = set()
     if wall:
-        edge_keys = [k for k in boundary if k[0] in wall and k[1] in wall]
+        lines = _line_keys(physical_edges, PEC)
+        edge_keys = [k for k in boundary if _on_wall_line(k, wall, edge_mid, lines)]
         if not edge_keys:          # 分類が外周辺に一致しない場合は輪郭全体
             edge_keys = boundary
     else:
@@ -288,16 +356,16 @@ def mean_edge_length(simplices, vertices) -> float:
     return float(np.hypot(d[:, 0], d[:, 1]).mean())
 
 
-def bc_boundary_segments(simplices, vertices, physical_groups, elem_order):
+def bc_boundary_segments(simplices, vertices, physical_groups, elem_order, physical_edges=None):
     """境界条件ごとの境界辺セグメントを返す（メッシュ概要図の色分け用、matplotlib 非依存）.
 
     Args:
-        simplices, vertices, physical_groups, elem_order: :func:`pec_boundary_geometry` と同じ。
+        simplices, vertices, physical_groups, elem_order, physical_edges: :func:`pec_boundary_geometry` と同じ。
 
     Returns:
         ``{"PEC": [...], "E-short": [...], "M-short": [...], "None": [...]}``。
         各値は (P, 2) 座標配列のリスト（2 次要素は辺中点ノード経由）。
-        両端が当該 BC の節点である外周辺を採用する。``"None"`` は外周辺のうち
+        当該 BC の線の上の外周辺を採用する（:func:`_on_wall_line`）。``"None"`` は外周辺のうち
         いずれの BC にも属さないもの（対称軸 r=0 や BC 未指定の輪郭）。
         physical_groups が無い場合、外周辺はすべて ``"None"`` になる。
     """
@@ -318,7 +386,8 @@ def bc_boundary_segments(simplices, vertices, physical_groups, elem_order):
     assigned: set = set()
     for name, nodes in node_sets.items():
         if nodes:
-            keys = [k for k in boundary if k[0] in nodes and k[1] in nodes]
+            lines = _line_keys(physical_edges, name)
+            keys = [k for k in boundary if _on_wall_line(k, nodes, edge_mid, lines)]
             assigned.update(keys)
             segs, _ = _segments_from_edges(verts, keys, edge_mid)
         else:

@@ -39,7 +39,7 @@ from .pipeline import (
     write_materials_json,
 )
 
-POST_KEYS = ("Q", "Q_wall", "Q_diel", "R_over_Q", "V_eff", "V_acc", "U_stored", "P_loss", "P_diel", "P_flow_zmin",
+POST_KEYS = ("Q", "Q_wall", "Q_diel", "R_over_Q", "R_over_Q_eff", "T", "Z", "Z_eff", "V_eff", "V_acc", "U_stored", "P_loss", "P_diel", "P_flow_zmin",
              "group_velocity", "v_phase_c", "attenuation")
 
 

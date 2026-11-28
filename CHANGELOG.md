@@ -3,6 +3,132 @@
 All notable changes to this project are documented here.
 Versions follow [semantic versioning](https://semver.org/).
 
+## [3.0.2] — 2026-11-28 — HOM wall loss of thin conductors, TM0 group velocity, low HOM modes and the R/Q definition
+
+**Solve again** HOM results that should contain modes below c/(20 r_max) (c/(2√1000 r_max) for traveling waves) or
+that used a predicted frequency far below the lowest mode, and TM0 results on meshes finer than about 3 µm.
+**Re-run `post`** on HOM results with n ≥ 1 and on traveling-wave TM0 results, and export again HOM fields with n ≥ 1
+at a target wall loss or near the axis. Standing-wave TM0 results keep their values; re-run `post` only to get the new
+`R_over_Q`, `T`, `Z` and `Z_eff`. The eigenmodes and frequencies of all other results do not change. Section 13 of the
+[user manual](USER_MANUAL.md) lists what to do by result type.
+
+### Changed
+
+- **TM0 `R_over_Q` now excludes the transit-time factor**: R/Q = V_acc²/(ωU), the usual definition. The value
+  that 3.0.1 and earlier wrote as `R_over_Q` (V_eff²/(ωU), which includes T²) is now `R_over_Q_eff`. Scripts that read
+  `R_over_Q` get a different number for standing waves; use `R_over_Q_eff` for the old meaning.
+  Results written by 3.0.1 and earlier are read with their `R_over_Q` as `R_over_Q_eff` (GUI, reports, `Project`);
+  run `post` again to get the new quantities.
+
+### Added
+
+- TM0 post also writes the transit-time factor `T` = V_eff/V_acc, the shunt impedance `Z` = V_acc²/(P_loss·L) and
+  `Z_eff` = Z·T² (Ω/m; L is the length of the mesh along z, P_loss the wall loss). For traveling waves V_acc
+  depends on where the cell is cut and T can exceed 1, so only `R_over_Q_eff` and `Z_eff` (the shunt impedance per
+  unit length r) are written. The quantities appear in the GUI mode table, the `.txt` summary, the HTML report and
+  `r.modes`. The solver core's formulas are unchanged: these values were already computed but not written.
+
+### Fixed
+
+- **Phases closer than 0.1° in one run could not be saved.** The HDF5 group of a phase was named after the phase
+  rounded to 0.1° (`phase_01200`), so two such phases got the same name and `solve` stopped after solving, when it
+  wrote the file. Phases that are a multiple of 0.1° keep their names; others get the phase in units of 10⁻⁶° added
+  (`phase_01200_120040000` for 120.04°). Readers use the `theta_deg` attribute, as before, so older files and
+  scripts are not affected. Phase lists are rounded to 10⁻⁶° (a range such as `0:1:0.1` gave 0.30000000000000004),
+  so phases closer than that count as one. The report named its images and headings after the phase
+  with six digits, and the GUI passed the phase of a field export the same way (120.0001° exported 120°); both now
+  keep the phase.
+- **TM0 on very small meshes treated nodes near the axis as on the axis.** Nodes with r < 1 µm were fixed as
+  axis nodes, so on a mesh finer than about 3 µm the nodes next to the axis were fixed too and the frequencies were
+  wrong: +9.4×10⁻⁴ for a pillbox of R = 40 µm on a 2 µm mesh and +10% for R = 4 µm (standing waves; traveling
+  waves +4.7×10⁻⁴ and +5.4%). The tolerance is now 1% of the smallest distance between nodes, at most 1 µm, and
+  the tolerance on the periodic end planes follows the same rule (at most 10 nm, as before). The same cell scaled
+  down to 10⁻⁴ now gives f·s, Q/√s and v_g within 10⁻⁸ of the full-size cell. Meshes with nodes at least 0.1 mm
+  apart give the same results as before. HOM was not affected. **Solve these results again.**
+- **HOM discarded real modes below c/(20 r_max)** (standing waves; c/(2√1000 r_max) for traveling waves) as spurious,
+  also with a predicted frequency, so a cavity with much dielectric or a re-entrant cavity lost its lowest modes
+  without a warning: in a pillbox (R = 40 mm, L = 35 mm) filled with ε_r = 400, a predicted frequency of 0.2 GHz
+  gave 0.383 GHz as the lowest n = 1 mode instead of 0.2285 GHz (TM110), and a re-entrant cavity with a 0.1 mm gap
+  had no n = 0 mode at its 0.28 GHz fundamental. The spurious modes of the E-field formulation are gradient fields
+  with k² = 0; their eigenvalues are at the level of rounding (below 10⁻¹³ of the automatic shift), so the threshold
+  is now 10⁻⁶ of the automatic shift (f above 10⁻³·c/(2 r_max)). Also, a predicted frequency far below the lowest
+  mode could return no mode or modes at 0 GHz (n = 1 of a vacuum pillbox with 0.2 GHz), because the gradient
+  fields filled the neighborhood of the shift. When that happens, the solver now also searches above half the shift
+  (in k²) and returns the modes nearest to the predicted frequency. Both now agree with analytic values (the
+  ε_r = 400 pillbox and waveguide cell, n = 0 and 1, within 0.2% on a 4 mm mesh) and the re-entrant cavity with TM0
+  (within 2.6% on 2 mm and 1.1% on 1 mm; its gap is one element). Results without such low modes are unchanged.
+  **Solve these results again.**
+- **TM0 v_g and α were wrong when a periodic plane passes through the sharp tip of a wall**, and off by a few
+  percent on coarse meshes even for a rounded iris. P_flow was the line integral over the end plane z_min, which
+  uses ∂H_φ/∂z next to the singularity at the tip: v_g was −29% for a knife-edge iris (5°) on a 2.5 mm mesh and −15%
+  on 0.6 mm, and −25% / −13% for a 0.04 mm foil, shrinking only as about h^0.5; on the S-band cell it was +2.1% on
+  5 mm and +0.2% on 0.6 mm, and on a hollow waveguide cell +0.1% on 2.5 mm. P_flow is now the power through the
+  cross-section averaged over the cell, (1/L)∫S_z dV, which is the same quantity in a lossless periodic structure.
+  v_g = P_flow·L/U now agrees with L dω/dθ from the frequencies within 2×10⁻⁴ (2nd-order elements; 1st-order
+  elements within about 0.5% on 2.5 mm, converging as h²) for all these cells and meshes, with the analytic value
+  for a hollow waveguide within 10⁻⁴, and the knife edge cut at its tip with the same structure cut at mid cell.
+  α = P_loss/(2 P_flow L) changes by the inverse ratio (+2% for the lowest mode of the S-band cell on 5 mm, +8% for
+  its second mode). Over the ten lowest modes of that cell at 60° and 120°, v_g changed by up to 9%, and by more in
+  relative terms for a mode with a small v_g (0.015c became 0.008c). f, Q, U, R/Q and the other values do not change. **Re-run `post`** on traveling-wave TM0 results.
+- **HOM with n ≥ 1: the wall loss of a thin inner conductor was far too high, and U, P_flow and the fields used a
+  field slightly different from the solution.** The nodal unknown of the solver is rE_θ, interpolated by the shape
+  functions inside each element, but `post` and the field reconstruction converted it to E_θ at the nodes and
+  interpolated E_θ. Where r changes a lot inside an element, on a conductor whose radius is below the element size,
+  the two differ: for a coaxial cell with a = 2 mm and b = 40 mm, Q of TE11 was −49%, −17%, −4.6% and −0.8% at
+  h = 5, 2, 1 and 0.5 mm, and is now +3.8%, +1.2%, +0.5% and +0.16% (TM11 now +4.8% to +0.23%, converging with h; TE21
+  within 0.6%). E_θ is now rE_θ/r with rE_θ interpolated as in the solver, in the wall loss, the stored energy,
+  P_flow and the field reconstruction (field maps, exports, the 3D view and the double-click values). U now equals the
+  energy of the solution itself (the mass matrix, within 10⁻¹²; it was off by up to 4×10⁻⁴), and the wall integral of
+  the reconstructed H equals P_loss. For a 5 mm conductor Q of TE11 was −7.9% and −1.5% at h = 5 and 2 mm and is
+  now +2.6% and +0.7%. v_g does not change. `calc_p_flow_hom` (Python API) now takes the nodal rE_θ, as
+  returned by the new `split_hom_dofs_rE`. **Re-run `post`** on HOM results with n ≥ 1.
+- **HOM fields on and next to the axis** (exports, field maps, the 3D view). On the axis, n = 0 now has E_r = H_θ = 0
+  and n ≥ 2 has all components 0, as regularity requires (they were up to about 1% of the peak). Next to the axis,
+  the (n/r) terms of H_z and of H_r for n ≥ 2 amplified small differences between the element values. Inside the
+  elements touching the axis and closer than half their size, H_z (n ≥ 1) and H_r (n ≥ 2) now follow regularity,
+  H_z ∝ rⁿ and H_r ∝ rⁿ⁻¹, from their values at that distance. On a 2 mm mesh of a waveguide cell, H_z near the
+  axis is now within 0.2% of the peak H up to r = 0.2 mm and within 1.8% everywhere (TE11, TM11, TE21, TM21; it was
+  up to 12% of H_r on the axis for n = 1 with the new interpolation above, and over 50% of the peak for TE21 in
+  3.0.1), and H_r for n ≥ 2 within 0.6%. H_r for n = 1, an even function of r, joins its value on the axis and at
+  that distance as r²: within 2% of the peak H as a complex number (3.0.1: 2.9%). For display the nodal rE_θ on the
+  axis counts as 0: the two axis nodes at the end planes are not always fixed, and their rounding-sized values made
+  E_θ = rE_θ/r grow as 1/r next to the axis with the new interpolation. Q, U, P_loss, P_flow, v_g and α do not use these values.
+- **Field maps and the mesh preview drew an edge between two PEC walls across one element as a wall.** They now use
+  the same rule as the solver (the midpoint node for 2nd-order elements, the line elements of the mesh for 1st-order
+  ones), so a short opening between walls is drawn without a label.
+- **Unknown boundary names in an external mesh were ignored without a warning.** A line group named other than
+  PEC, E-short, M-short or None does not enter the boundary conditions (it is a lossless electric wall for TM0 and a
+  magnetic wall for HOM); loading the mesh now warns with its names. `post` also warns when there is no PEC wall at
+  all, in which case Q, Q_wall and α are reported as 0. The GUI shows both in the results panel.
+
+
+### Unchanged
+
+- The HDF5 schema, except for the names of phase groups that are not a multiple of 0.1°. `P_flow_zmin` keeps its name;
+  for TM0 it is now the power averaged over the cell.
+- TM0 standing waves (all values but the new R/Q quantities), HOM with n = 0 (except the on-axis fields), and the
+  frequencies and eigenvectors of all results except the low HOM modes and very fine TM0 meshes above.
+- The overall phase of an eigenvector is still arbitrary (see 3.0.1).
+
+### Known limitations
+
+These limitations of 3.0.1 are gone: the HOM wall loss of a thin inner conductor (it now converges roughly as h),
+TM0 v_g and α with a periodic plane through a sharp tip or a wall on one end plane, HOM modes below c/(20 r_max), the
+TM0 axis tolerance of 1 µm and the fixed 10 nm on its periodic planes, phases closer than 0.1°, n ≠ 1 fields on the axis,
+the n ≥ 2 noise next to the axis, the drawing of walls, and unknown boundary names. The others remain (section 13 of
+the user manual): the first-order convergence of HOM Q on curved walls, fields near the axis with 1st-order elements,
+`E_abs`/`H_abs` in exports, partial walls on periodic end planes, PEC lines inside a TM0 domain, HOM Q of very thin foils,
+coarse traveling meshes, the voltage scan at dielectric interfaces, and v_g and α at θ = 0° and 180°. HOM v_g still
+uses the end-plane line integral, which is 0.1–2% from L dω/dθ on a 2.5 mm mesh (also with a sharp tip on the plane) and
+converges with the mesh.
+
+`tests/core_files.sha256` was regenerated for these changes.
+
+Regression tests: `tests/test_hom_thin_conductor.py`, `tests/test_tm0_group_velocity.py`, `tests/test_hom_low_modes.py`,
+`tests/test_tm0_small_scale.py`, `tests/test_phase_keys.py`, `tests/test_wall_display.py`, `tests/test_boundary_warnings.py`,
+`tests/test_tm0_shunt_impedance.py`. Tests that read sample results now solve them at the start (`sample_results` in
+`tests/conftest.py`), so they also run on the published files.
+
 ## [3.0.1] — 2026-11-07 — corrected post-processing, HOM boundary conditions and target wall loss
 
 **Solve again these HOM results: traveling waves with n ≥ 1 on cells with an iris, a coaxial inner conductor or a

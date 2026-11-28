@@ -12,16 +12,28 @@ from ..shared.constants import C0
 from ..shared.hdf5_io import append_post_process, is_v2, read_results
 
 
-def _tm0_params_to_attrs(mp):
-    # ver2.3: "Q" は全損失込みの合計 Q（tanδ=0 なら従来値と同一）。
-    return {
+def _tm0_params_to_attrs(mp, traveling=False):
+    """TM0 の post の量. "Q" は全損失込みの合計 Q（tanδ=0 なら従来値と同一）.
+
+    R/Q と Z は走行時間因子 T を含まない量、``_eff`` は T² を含む量（Z_eff = Z·T²）。Z・Z_eff は壁損失に対する
+    単位長あたりの値 [Ω/m]（L = メッシュの z の長さ）。進行波では V_acc がセルの区切り方で変わり T が 1 を
+    超えることもあるので、T を含まない R_over_Q・Z・T は出さない（3.0.1 までの ``R_over_Q`` は今の ``R_over_Q_eff``）。
+    """
+    attrs = {
         "Q": mp.q_factor, "Q_wall": mp.q_wall, "Q_diel": mp.q_diel,
-        "R_over_Q": mp.rq_eff, "V_eff": mp.v_eff,
+        "R_over_Q_eff": mp.rq_eff, "V_eff": mp.v_eff,
         "V_acc": mp.v_acc, "U_stored": mp.stored_energy, "P_loss": mp.p_loss,
         "P_diel": mp.p_diel, "P_flow_zmin": mp.p_flow,
         "group_velocity": mp.v_group_c * C0, "attenuation": mp.attenuation,
         "frequency_GHz": mp.frequency_ghz,
     }
+    if traveling:
+        attrs["Z_eff"] = mp.r_shunt_m
+    else:
+        attrs["Z_eff"] = mp.r_shunt_eff_m
+        if mp.v_acc > 0:
+            attrs.update({"R_over_Q": mp.rq_apparent, "T": mp.v_eff / mp.v_acc, "Z": mp.r_shunt_apparent_m})
+    return attrs
 
 
 def _hom_params_to_attrs(mp):
@@ -85,7 +97,7 @@ def _post_tm0(data, cond, beta):
             result, classification, cond, beta,
             eps_r_per_element=eps_r_per_element,
             tan_delta_per_element=tan_delta_per_element)
-        post["traveling"] = {ph: [_tm0_params_to_attrs(mp) for mp in plist]
+        post["traveling"] = {ph: [_tm0_params_to_attrs(mp, traveling=True) for mp in plist]
                              for ph, plist in params.per_phase.items()}
     return {0: post}
 

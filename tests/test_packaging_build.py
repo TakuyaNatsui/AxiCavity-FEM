@@ -40,6 +40,21 @@ def test_core_cli_arguments_are_not_taken_for_self_execution(build_exe, tmp_path
     assert "--no-deployment-flag=self-execution" in _command(build_exe, tmp_path)
 
 
+def test_mkl_dlls_are_found_from_a_venv(tmp_path):
+    """venv（--system-site-packages）で動かすと sys.prefix は venv で、pip 版の MKL の DLL は base_prefix の側にある（3.0.2）."""
+    spec = importlib.util.spec_from_file_location("build_exe_mkl", ROOT / "packaging" / "build_exe.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    venv, base = tmp_path / "venv", tmp_path / "base"
+    (venv / "Library" / "bin").mkdir(parents=True)
+    (base / "Library" / "bin").mkdir(parents=True)
+    dll = module.MKL_DLL_PATTERNS[0].replace("*", "2")
+    (base / "Library" / "bin" / dll).write_bytes(b"")
+    found = module.mkl_dll_patterns([str(venv), str(base)])
+    assert found and all(src.startswith(str(base)) and dst == "Library/bin/" for src, dst in found)
+    assert module.mkl_dll_patterns([str(venv)]) == []
+
+
 def test_ico_holds_every_size_from_the_app_icon(qapp, tmp_path):
     """EXE のアイコン: 16〜256 px の PNG エントリ（32 px 以下は線を減らした版）."""
     import struct

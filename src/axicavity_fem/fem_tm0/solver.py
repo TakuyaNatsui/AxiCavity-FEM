@@ -18,7 +18,7 @@ from dataclasses import dataclass, field
 import numpy as np
 from scipy.sparse.csgraph import connected_components
 
-from ..shared.boundary_groups import classify_boundaries
+from ..shared.boundary_groups import axis_tolerance, classify_boundaries
 from ..shared.constants import C0, k2_from_freq_ghz
 from ..shared.eigensolver import count_eigenvalues_below, solve_eigenmodes_eigs, solve_eigenmodes_eigsh
 from ..shared.material_resolver import build_eps_r_per_element
@@ -30,6 +30,7 @@ from .boundary import (
     create_transformation_matrix,
     find_nodes_on_r0_boundary,
     identify_periodic_boundaries,
+    periodic_plane_tolerance,
 )
 
 
@@ -149,8 +150,13 @@ def _warn_about_static_modes(eigenvectors, frequencies, M_global, nodes, compone
                     UserWarning, stacklevel=3)
 
 
-def _warn_if_end_planes_do_not_pair(nodes, pairs, wall_nodes, tol=1e-8) -> None:
-    """進行波で端面の節点が対にならないとき知らせる. 対のない節点は自然境界（壁）のまま残る."""
+def _warn_if_end_planes_do_not_pair(nodes, pairs, wall_nodes, tol=None, axis_tol=None) -> None:
+    """進行波で端面の節点が対にならないとき知らせる. 対のない節点は自然境界（壁）のまま残る.
+
+    ``tol`` / ``axis_tol`` を省くと :func:`periodic_plane_tolerance` / :func:`axis_tolerance`（3.0.1 までは 10 nm / 1 µm 固定）。
+    """
+    tol = periodic_plane_tolerance(nodes) if tol is None else tol
+    axis_tol = axis_tolerance(nodes) if axis_tol is None else axis_tol
     z, r = nodes[:, 0], nodes[:, 1]
     low = np.nonzero(np.abs(z - np.min(z)) < tol)[0]
     high = np.nonzero(np.abs(z - np.max(z)) < tol)[0]
@@ -163,7 +169,7 @@ def _warn_if_end_planes_do_not_pair(nodes, pairs, wall_nodes, tol=1e-8) -> None:
     paired = {int(i) for pair in pairs for i in pair}
     r_lo, r_hi = max(np.min(r[low]), np.min(r[high])), min(np.max(r[low]), np.max(r[high]))
     # 壁のラベルの節点は、反対の端面の範囲の外なら対が無くてよい（片方の端面だけの壁）
-    stray = [i for i in np.concatenate([low, high]) if int(i) not in paired and r[i] > 1e-6
+    stray = [i for i in np.concatenate([low, high]) if int(i) not in paired and r[i] > axis_tol
              and (int(i) not in wall_nodes or r_lo + tol < r[i] < r_hi - tol)]
     if stray:
         warnings.warn(

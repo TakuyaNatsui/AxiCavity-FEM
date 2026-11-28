@@ -91,12 +91,15 @@ def installed(dist: str) -> bool:
     return True
 
 
-def mkl_dll_patterns() -> list[tuple[str, str]]:
-    library_bin = Path(sys.prefix) / "Library" / "bin"
-    if not library_bin.is_dir():
-        return []
-    return [(str(library_bin / pat), "Library/bin/") for pat in MKL_DLL_PATTERNS
-            if glob.glob(str(library_bin / pat))]
+def mkl_dll_patterns(prefixes=None) -> list[tuple[str, str]]:
+    """pip 版の MKL / TBB の DLL（``<prefix>/Library/bin``）. venv（``--system-site-packages``）では base_prefix の側にある."""
+    for prefix in prefixes or dict.fromkeys((sys.prefix, sys.base_prefix)):
+        library_bin = Path(prefix) / "Library" / "bin"
+        found = [(str(library_bin / pat), "Library/bin/") for pat in MKL_DLL_PATTERNS
+                 if library_bin.is_dir() and glob.glob(str(library_bin / pat))]
+        if found:
+            return found
+    return []
 
 
 def nuitka_command(args: argparse.Namespace, build_dir: Path, icon: Path | None) -> list[str]:

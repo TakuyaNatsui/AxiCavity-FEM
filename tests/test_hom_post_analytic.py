@@ -434,9 +434,7 @@ def test_wall_loss_equals_direct_integral_of_recon_h(sample_mesh, n):
     recon = HOMFieldReconstructor(res.simplices, res.vertices, res.edge_index_map, 2, n, "standing")
     for m, mp in enumerate(params):
         recon.load_mode(res.normal.eigenvectors[m], res.normal.frequencies[m])
-        # post は軸上の E_θ を置き換えない解を使う（置き換えると解析解との差はほぼ同じで Q がわずかに悪くなる）ので揃える
-        recon.E_theta = split_hom_dofs(res.normal.eigenvectors[m], res.num_edges, len(res.simplices), len(res.vertices), 2, n,
-                                       res.vertices, res.simplices)[3]
+        # 3.0.2: post も field_recon も要素の中の E_θ を節点の rE_θ から補間する（軸上の置き換えは壁の上では効かない）
         direct = _direct_wall_loss(res, recon, 2.0 * np.pi * res.normal.frequencies[m] * 1e9)
         assert mp.p_loss == pytest.approx(direct, rel=2e-4, abs=0)   # 実測の最大は 2.2e-5
 

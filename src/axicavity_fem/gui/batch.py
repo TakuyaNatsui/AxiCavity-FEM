@@ -494,6 +494,8 @@ def _print_result(result: RunResult, out=None) -> None:
                     line += f"  Q = {m['Q']:.4e}"
                 if m.get("R_over_Q") is not None:
                     line += f"  R/Q = {m['R_over_Q']:.4e}"
+                if m.get("R_over_Q_eff") is not None:
+                    line += f"  R/Q_eff = {m['R_over_Q_eff']:.4e}"
                 print(line, file=out)
 
 

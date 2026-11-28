@@ -5,7 +5,7 @@ parametric, sketch-based GUI, mesh generation, post-processing, 3-D field views 
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
-[![Tests](https://img.shields.io/badge/tests-980%20passing-brightgreen.svg)](tests/)
+[![Tests](https://img.shields.io/badge/tests-1087%20passing-brightgreen.svg)](tests/)
 [![Release](https://img.shields.io/github/v/release/TakuyaNatsui/AxiCavity-FEM)](https://github.com/TakuyaNatsui/AxiCavity-FEM/releases)
 
 日本語版 README は [README.ja.md](README.ja.md) にあります。
@@ -30,7 +30,9 @@ geometric constraints and dimensions, projects that keep every analysis as a his
 field view, batch runs from the command line and from Python — and a **Windows executable**
 that needs no Python installation. The solver core is carried over from version 2.3.0. Errors in the
 post-processing of TM0 and HOM modes, and in the boundary conditions of HOM modes (iris-loaded cells, cells split along z, acute corners),
-were corrected in 3.0.1 (see the [changelog](CHANGELOG.md)).
+were corrected in 3.0.1, and in 3.0.2 the HOM wall loss of thin inner conductors, the TM0 group velocity of cells cut
+through a sharp tip, low HOM modes that were discarded as spurious, very fine TM0 meshes and closely spaced phases
+(see the [changelog](CHANGELOG.md)). TM0 `R_over_Q` now excludes the transit-time factor (the old value is `R_over_Q_eff`).
 
 ---
 
@@ -91,7 +93,7 @@ were corrected in 3.0.1 (see the [changelog](CHANGELOG.md)).
 
 ### Windows: the executable (no Python needed)
 
-Download `AxiCavity-FEM-3.0.1-win64.zip` from
+Download `AxiCavity-FEM-3.0.2-win64.zip` from
 [Releases](https://github.com/TakuyaNatsui/AxiCavity-FEM/releases), unzip it anywhere, and run
 `AxiCavity-FEM.exe`. Keep the whole folder together. The executable is not code-signed, so Windows
 SmartScreen may ask once ("More info" → "Run anyway"). It includes Intel MKL PARDISO for large
@@ -252,7 +254,10 @@ on geometries with a corner below 90° or a one-element gap (and, in TM0 too, re
 the fields of HOM modes in the elements touching the axis, Q and wall loss of TM0 modes with 1st-order elements at such corners or gaps, TM0 values with
 a dielectric on the axis (U, P_loss, P_diel, P_flow, V_eff, V_acc, R/Q), and the field
 amplitude when exporting fields at a target wall loss (TM0: far too large; HOM with n ≥ 1: wall loss off by
-tens of percent, depending on the mode). See the [changelog](CHANGELOG.md). Version 2.3.0 remains available at tag
+tens of percent, depending on the mode). 3.0.2 corrected the HOM wall loss, stored energy and fields with n ≥ 1 (a thin
+inner conductor: Q of TE11 −49% on a 5 mm mesh), TM0 P_flow, v_g and α (−15 to −30% when a periodic plane passes
+through a sharp tip, +2% for the S-band cell on 5 mm), HOM modes below c/(20 r_max) that were discarded, TM0 on meshes
+finer than about 3 µm, and phases closer than 0.1°. See the [changelog](CHANGELOG.md). Version 2.3.0 remains available at tag
 [`v2.3.0`](https://github.com/TakuyaNatsui/AxiCavity-FEM/releases/tag/v2.3.0), and version 1
 at tag [`v1.0`](https://github.com/TakuyaNatsui/AxiCavity-FEM/releases/tag/v1.0).
 
@@ -266,7 +271,7 @@ If this code contributes to published work, please cite it:
 @software{AxiCavityFEM,
   author  = {Natsui, Takuya},
   title   = {{AxiCavity-FEM}: a 2-D axisymmetric finite-element solver for RF cavity resonant modes},
-  version = {3.0.1},
+  version = {3.0.2},
   year    = {2026},
   url     = {https://github.com/TakuyaNatsui/AxiCavity-FEM}
 }

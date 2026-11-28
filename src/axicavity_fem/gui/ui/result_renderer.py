@@ -27,6 +27,7 @@ CMAP_BIPOLAR = "jet"
 # モード表の列: (post のキー, 見出し, 単位)。f は別扱い
 MODE_COLUMNS: tuple[tuple[str, str, str], ...] = (
     ("Q", "Q", ""), ("Q_wall", "Q_wall", ""), ("Q_diel", "Q_diel", ""), ("R_over_Q", "R/Q", "Ω"),
+    ("R_over_Q_eff", "R/Q_eff", "Ω"), ("T", "T", ""), ("Z", "Z", "Ω/m"), ("Z_eff", "Z_eff", "Ω/m"),
     ("V_eff", "V_eff", "V"), ("V_acc", "V_acc", "V"), ("U_stored", "U", "J"), ("P_loss", "P_loss", "W"),
     ("P_diel", "P_diel", "W"), ("P_flow_zmin", "P_flow", "W"), ("group_velocity", "v_g", "m/s"),
     ("attenuation", "α", "1/m"), ("v_phase_c", "v_ph/c", ""),
@@ -358,7 +359,7 @@ class ResultRenderer:
         if self._pec is None:
             mesh = self.data.mesh
             self._pec = pec_boundary_geometry(mesh["simplices"], mesh["vertices"], mesh.get("physical_groups"),
-                                              mesh["elem_order"])
+                                              mesh["elem_order"], mesh.get("physical_edges"))
         return self._pec
 
     def material_geometry(self):

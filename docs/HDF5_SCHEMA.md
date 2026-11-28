@@ -62,7 +62,9 @@ HOM の場再構成・ポストプロセスは、読み戻したフラット配�
 
 ## /results/n{N}/traveling/phase_{xxx}/mode_{K}/
 
-`phase_{xxx}` は θ\_deg × 10 のゼロ埋め 5 桁文字列（例: 120.0° → `"phase_01200"`）。
+`phase_{xxx}` は θ\_deg × 10 のゼロ埋め 5 桁文字列（例: 120.0° → `"phase_01200"`）。0.1° の倍数でない位相は、後ろに θ を 10⁻⁶° 単位の整数で足す
+（3.0.2 から。例: 120.04° → `"phase_01200_120040000"`。3.0.1 までは 0.1° より近い位相が同じ名前になり保存で止まった）。名前は区別のためだけで、
+位相の値は attrs の `theta_deg` を読むこと（読み込み側はこれを使う）。`/post_process` の位相のグループも同じ名前。
 
 固有ベクトルは複素数のため `*_re`, `*_im` で分離保存：
 - `eigenvector_re`, `eigenvector_im`  （形状 (N,)）
@@ -77,7 +79,7 @@ post コマンド実行後に追加（再実行すると `/post_process` を作�
 
 > 3.0.0 以前の post が書いた次の値は誤り（CHANGELOG）。スキーマは同じなので、solve し直さなくても post を再実行すれば正しい値に置き換わる。
 > ただし周波数と固有ベクトルも誤りの結果は solve し直す: HOM の進行波の n≥1 で周期面に達する壁が外半径より内側にあるセル（アイリス付き、同軸）や外壁が M-short のセル、HOM の進行波で z 方向に領域を分けたセルと約 40 µm より細かいメッシュ、HOM で 90° より小さい角や要素 1 層の隙間がある形状と軸の途中に接する壁（USER_MANUAL §13）。
-> - 進行波 TM0 の `U_stored`・`P_loss`・`P_diel`・`P_flow_zmin`・`V_eff`・`V_acc`・`R_over_Q`（E_z の実部で計算していた）
+> - 進行波 TM0 の `U_stored`・`P_loss`・`P_diel`・`P_flow_zmin`・`V_eff`・`V_acc`・`R_over_Q`（E_z の実部で計算していた。この `R_over_Q` は今の `R_over_Q_eff`）
 > - 軸に誘電体がある TM0 の同じ値、定在波を含む（軸上 E_z を ε_r で割っていなかった）
 > - HOM の定在波の `U_stored`・`Q_wall`・`P_diel`（n=0 を含めて 2 倍）と `Q`（n=0 で tanδ=0 なら 2 倍、tanδ>0 ではそれより小さい差）
 > - HOM の n≥1 の `P_loss`・`Q`・`Q_wall`・`attenuation`（壁損失の curl の余分な j）
@@ -90,13 +92,17 @@ post コマンド実行後に追加（再実行すると `/post_process` を作�
 | `Q_wall` | 壁損失のみの Q = ωU/P_loss（ver2.3、従来の `Q` に相当） |
 | `Q_diel` | 誘電体損失のみの Q（ver2.3。0 = 無損失） |
 | `frequency_GHz` | 共振周波数 [GHz] |
-| `R_over_Q` | R/Q [Ω]（TM0 のみ） |
+| `R_over_Q` | R/Q = V_acc²/(ωU) [Ω]、走行時間因子を含まない（TM0 の定在波のみ。3.0.1 までは下の `R_over_Q_eff` の値をこの名前で書いていた） |
+| `R_over_Q_eff` | R/Q_eff = V_eff²/(ωU) = R/Q·T² [Ω]（TM0 のみ） |
+| `T` | 走行時間因子 V_eff/V_acc（TM0 の定在波のみ） |
+| `Z` | シャントインピーダンス V_acc²/(P_loss·L) [Ω/m]（TM0 の定在波のみ。L はメッシュの z の長さ、壁損失ベース） |
+| `Z_eff` | Z·T² = V_eff²/(P_loss·L) [Ω/m]（TM0 のみ。進行波は単位長あたりのシャントインピーダンス r） |
 | `V_eff` | 実効電圧 [V]（TM0 のみ） |
 | `V_acc` | 走行時間因子を含まない電圧 [V]（TM0 のみ） |
 | `U_stored` | 蓄積エネルギー [J] |
 | `P_loss` | 壁面損失 [W] |
 | `P_diel` | 誘電体損失 [W]（ver2.3） |
-| `P_flow_zmin` | z=z_min 断面ポインティングフラックス [W] |
+| `P_flow_zmin` | 断面を通る電力 [W]。HOM は z=z_min 断面のポインティングフラックス。TM0 は 3.0.2 からセル全体で平均した断面の電力 (1/L)∫S_z dV（無損失の周期構造では同じ量。名前は互換のため残す） |
 | `group_velocity` | 群速度 [m/s]（定在波では 0） |
 | `attenuation` | 減衰定数 [1/m]（定在波では 0） |
 | `v_phase_c` | 位相速度 / c（HOM のみ。定在波では 0） |

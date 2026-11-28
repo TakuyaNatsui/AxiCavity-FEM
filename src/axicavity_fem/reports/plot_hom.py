@@ -52,7 +52,7 @@ def _hom_setup(data, mode, n, phase):
                     float(modeset["frequencies"][mode]))
     segments, _ = pec_boundary_geometry(mesh["simplices"], mesh["vertices"],
                                         mesh.get("physical_groups"),
-                                        mesh["elem_order"])
+                                        mesh["elem_order"], mesh.get("physical_edges"))
     mat_segments, _ = material_interface_geometry(
         mesh["simplices"], mesh["vertices"], mesh["elem_order"],
         eps_r_per_element=mesh.get("eps_r_per_element"),

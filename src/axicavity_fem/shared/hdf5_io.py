@@ -40,8 +40,26 @@ SCHEMA_VERSION = "2.2"
 
 
 def _phase_key(theta_deg: float) -> str:
-    """θ[度] → ``phase_{θ×10 を 5 桁ゼロ埋め}``（120.0° → 'phase_01200'）."""
-    return f"phase_{int(round(theta_deg * 10)):05d}"
+    """θ[度] → グループ名（120.0° → 'phase_01200'、120.04° → 'phase_01200_120040000'）.
+
+    0.1° の倍数は ``phase_{θ×10 を 5 桁ゼロ埋め}``（3.0.1 までと同じ名前）。それ以外は後ろに θ を 1e-6° 単位の
+    整数で足す（3.0.1 までは 0.1° に丸めた名前だけだったので、0.1° より近い位相が同じ名前になり保存で止まった）。
+    読む側は属性 ``theta_deg`` を使い、名前の形には依存しない。
+    """
+    micro = int(round(float(theta_deg) * 1e6))
+    base = f"phase_{int(round(theta_deg * 10)):05d}"
+    return base if micro % 100000 == 0 else f"{base}_{micro}"
+
+
+def _check_phase_keys(phases) -> None:
+    """位相のグループ名が重ならないことを確かめる（1e-6° より近い位相は区別できない）."""
+    seen: dict[str, float] = {}
+    for theta in phases:
+        key = _phase_key(theta)
+        if key in seen:
+            raise ValueError(f"位相 {seen[key]!r}° と {theta!r}° は近すぎて区別できません"
+                             "（1e-6° より離してください）。")
+        seen[key] = float(theta)
 
 
 def _k2_from_freq_ghz(freq_ghz: float) -> float:
@@ -68,6 +86,8 @@ def write_results(path, *, solver_type, mesh, results_by_n, parameters=None,
         materials: ``{material_tag: {"eps_r": float, "mu_r": float}}``（任意）。
             指定時 `/materials/<tag>` に attrs として書き出す。
     """
+    for rec in results_by_n.values():
+        _check_phase_keys((rec.get("traveling") or {}).keys())
     with h5py.File(path, "w") as f:
         f.attrs["schema_version"] = SCHEMA_VERSION
         f.attrs["solver_type"] = solver_type
@@ -278,7 +298,19 @@ def _read_post(pp) -> dict:
 def _read_post_modes(group):
     mode_keys = sorted((k for k in group if k.startswith("mode_")),
                        key=lambda s: int(s.split("_")[1]))
-    return [dict(group[mk].attrs) for mk in mode_keys]
+    return [upgrade_legacy_post(dict(group[mk].attrs)) for mk in mode_keys]
+
+
+def upgrade_legacy_post(params: dict) -> dict:
+    """3.0.1 までの TM0 の post の量を今の名前に読み替える（params を書き換えて返す）.
+
+    3.0.1 までの ``R_over_Q`` は走行時間因子 T² を含む V_eff²/(ωU) で、今の ``R_over_Q_eff``。T を含まない
+    ``R_over_Q`` と ``T``・``Z``・``Z_eff`` は post をやり直すと入る。今の post は ``R_over_Q_eff`` を必ず書くので、
+    それが無くて ``R_over_Q`` と ``V_eff``（TM0 だけの量）がある辞書が古い形。
+    """
+    if "R_over_Q" in params and "V_eff" in params and "R_over_Q_eff" not in params:
+        params["R_over_Q_eff"] = params.pop("R_over_Q")
+    return params
 
 
 # ===========================================================================
@@ -293,6 +325,8 @@ def append_post_process(path, post_by_n):
             ``{"traveling": {theta_deg: [params, ...]}}``。params は
             attrs にする dict（Q, R_over_Q, ...）。
     """
+    for rec in post_by_n.values():
+        _check_phase_keys((rec.get("traveling") or {}).keys())
     with h5py.File(path, "a") as f:
         if "post_process" in f:
             del f["post_process"]

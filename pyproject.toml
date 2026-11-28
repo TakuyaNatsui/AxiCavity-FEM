@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "axicavity-fem"
-version = "3.0.1"
+version = "3.0.2"
 description = "2-D axisymmetric finite-element solver for RF cavity resonant modes (TM0 and higher-order modes), with a parametric sketch-based GUI"
 readme = "README.md"
 requires-python = ">=3.10"

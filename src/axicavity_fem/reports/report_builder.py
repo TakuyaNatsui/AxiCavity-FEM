@@ -39,7 +39,7 @@ def _mesh_overview(data, output_dir):
     # （PEC=オレンジ / E-short=青 / M-short=緑 / None=黒）
     bc_segs = bc_boundary_segments(mesh["simplices"], mesh["vertices"],
                                    mesh.get("physical_groups"),
-                                   mesh["elem_order"])
+                                   mesh["elem_order"], mesh.get("physical_edges"))
     has_bc = False
     for name, color in _BC_EDGE_COLORS.items():
         segs = bc_segs.get(name)
@@ -83,6 +83,11 @@ def _iter_groups(rec):
             yield "traveling", ph, rec["traveling"][ph]
 
 
+def _phase_text(phase) -> str:
+    """位相の表記（120.0 → '120'、120.0001 → '120.0001'）. ``:g`` の 6 桁では近い位相の画像名が重なる."""
+    return f"{float(phase):.6f}".rstrip("0").rstrip(".")
+
+
 def _post_modes(data, n, analysis_type, phase):
     pp = data.get("post_process")
     if not pp or n not in pp:
@@ -97,7 +102,9 @@ def _param_keys(solver_type):
     if solver_type == "tm0":
         return [("frequency_GHz", "f [GHz]"), ("Q", "Q"),
                 ("Q_wall", "Q_wall"), ("Q_diel", "Q_diel"),
-                ("R_over_Q", "R/Q [Ohm]"), ("V_eff", "V_eff [V]"),
+                ("R_over_Q", "R/Q [Ohm]"), ("R_over_Q_eff", "R/Q_eff [Ohm]"),
+                ("T", "T"), ("Z", "Z [Ohm/m]"), ("Z_eff", "Z_eff [Ohm/m]"),
+                ("V_eff", "V_eff [V]"),
                 ("U_stored", "U [J]"), ("P_loss", "P_loss [W]"),
                 ("P_diel", "P_diel [W]"),
                 ("group_velocity", "v_g [m/s]")]
@@ -147,7 +154,7 @@ def build_report(input_h5, output_dir=None, *, solver_type=None,
             for m in range(len(modeset["frequencies"])):
                 tag = f"n{n}_{analysis_type}"
                 if phase is not None:
-                    tag += f"_ph{phase:g}"
+                    tag += f"_ph{_phase_text(phase)}"
                 png = f"{tag}_mode{m}.png"
                 png_path = os.path.join(output_dir, png)
                 if solver_type == "tm0":
@@ -219,7 +226,7 @@ boundary colors: <b style="color:orange">PEC</b> /
 """]
 
     for n, analysis_type, phase, rows in sections:
-        ph = f", phase={phase:g}deg" if phase is not None else ""
+        ph = f", phase={_phase_text(phase)}deg" if phase is not None else ""
         parts.append(f'<div class="card"><h2>n = {n} &nbsp; '
                      f'{analysis_type}{ph}</h2>')
         # サマリー表

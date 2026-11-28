@@ -5,4 +5,4 @@
 このパッケージは GUI だけを提供する。
 """
 
-GUI_VERSION = "3.0.1"
+GUI_VERSION = "3.0.2"

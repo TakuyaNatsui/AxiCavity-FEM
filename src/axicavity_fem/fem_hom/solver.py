@@ -4,8 +4,10 @@ ver1 ``FEM_HOM_code/run_analysis.py`` の ``run_standing_wave`` / ``run_travelin
 に対応する。メッシュ読込・全体行列組立・境界縮小・固有値解析を束ねて、
 HDF5 非依存の :class:`HOMResult` を返す。
 
-  - 定在波: 実対称 ``eigsh`` (shift-invert)、k^2 > sigma/100 を物理モードとして採用
-  - 進行波: 複素エルミート ``eigsh`` (shift-invert)、k^2 > sigma/1000 を採用
+  - 定在波: 実対称 ``eigsh`` (shift-invert)
+  - 進行波: 複素エルミート ``eigsh`` (shift-invert)
+  - どちらも k^2 > 1e-6·sigma_auto を物理モードとして採用（:func:`_spurious_threshold`。3.0.1 までは定在波 sigma/100・
+    進行波 sigma/1000 で、c/(20 r_max)・c/(2√1000 r_max) より低い実モードを捨てていた）
 
 固有値・全体行列は ver1 と同一になるよう、係数・DOF 体系・ソルバ設定を合わせている。
 """
@@ -92,7 +94,7 @@ def _resolve_sigma(vertices, target_freq_ghz):
         モードを採用するためのフラグ兼基準値）、未指定なら ``None``。
 
     Note:
-        偽モード除去の閾値 (sigma/100, sigma/1000) にこの値を使わないこと。
+        偽モード除去の閾値（:func:`_spurious_threshold`）にこの値を使わないこと。
         閾値は k^2≈0 の非物理モードを落とすためのもので、常に自動 sigma を
         基準にする。
     """
@@ -102,6 +104,53 @@ def _resolve_sigma(vertices, target_freq_ghz):
               f"(sigma = {sigma:.6g} 1/m^2)")
         return sigma, sigma
     return _sigma(vertices), None
+
+
+# 偽モード（E 場の定式化の勾配場 E = ∇φ。k^2 = 0）を落とす閾値の、自動シフトに対する比（f > 1e-3·c/(2 r_max)）。
+# 勾配場の固有値は丸め誤差の大きさ（実測 |k^2| ≤ 4e-14·sigma_auto、ARPACK の許容を見込んでも 1e-9 程度）で、
+# 固有値ソルバーの残差の検査（‖Kx−λMx‖/‖λMx‖ ≥ 2）でも落ちる。3.0.1 までの 1e-2（進行波 1e-3）は実モードまで捨てた
+# （ε_r = 400 のピルボックスの TM110 0.23 GHz など）。
+_SPURIOUS_FRACTION = 1e-6
+
+
+def _spurious_threshold(vertices) -> float:
+    """偽モード除去の閾値 k^2 [1/m^2]（定在波・進行波で共通）."""
+    return _SPURIOUS_FRACTION * _sigma(vertices)
+
+
+def _same_mode(x, y, M) -> bool:
+    """2 つの固有ベクトルが同じモードか（M 内積の重なりが 0.99 以上）."""
+    xx = np.real(np.vdot(x, M @ x))
+    yy = np.real(np.vdot(y, M @ y))
+    return xx > 0 and yy > 0 and abs(np.vdot(x, M @ y)) ** 2 > 0.99 * xx * yy
+
+
+def _solve_reduced(K_reduced, M_reduced, num_modes, sigma, sigma_nearest, threshold):
+    """縮小した固有値問題を解く.
+
+    予測周波数があるとき（``sigma_nearest``）は σ に近い順（which='LM'）に解く。予測周波数が最低次のモードより
+    ずっと低いと、σ の近くは勾配場（k^2 = 0）で埋まり実モードが足りなくなるので、そのときは σ/2 より上
+    （which='LA'。勾配場は入らない）を解き直して足す（3.0.2）。足した後で予測周波数に近い順に選ぶのは
+    :func:`_select_modes`。
+    """
+    k_solve = _num_to_solve(num_modes, K_reduced.shape[0])
+    if sigma_nearest is None:
+        return solve_eigenmodes_eigsh(K_reduced, M_reduced, num_eigenmodes=k_solve, sigma=sigma)
+    vals, vecs = solve_eigenmodes_eigsh(K_reduced, M_reduced, num_eigenmodes=k_solve, sigma=sigma, verbose=False)
+    real = np.real(vals) > threshold
+    if np.count_nonzero(real) >= min(num_modes, k_solve):
+        return vals, vecs
+    print(f"[HOM] 予測周波数の近くは周波数 0 の偽モード（勾配場）で埋まるので、予測周波数の 1/√2 倍より上も探します"
+          f"（実モード {np.count_nonzero(real)}/{num_modes} 本）")
+    vals2, vecs2 = solve_eigenmodes_eigsh(K_reduced, M_reduced, num_eigenmodes=k_solve, sigma=sigma / 2, which="LA")
+    keep_vals, keep_vecs = list(vals2), [vecs2[:, i] for i in range(len(vals2))]
+    for i in np.nonzero(real)[0]:
+        if not any(_same_mode(vecs[:, i], y, M_reduced) for y in keep_vecs):
+            keep_vals.append(vals[i])
+            keep_vecs.append(vecs[:, i])
+    order = np.argsort(np.real(keep_vals))
+    return (np.asarray(keep_vals)[order],
+            np.column_stack([keep_vecs[i] for i in order]) if keep_vecs else vecs2)
 
 
 def _to_ghz(eigenvalue) -> float:
@@ -205,13 +254,13 @@ def solve_hom_standing(mesh: HOMMeshData, num_modes: int = 10,
     K_reduced, M_reduced = apply_bc_transformation(K_global, M_global, T)
 
     sigma, sigma_nearest = _resolve_sigma(mesh.vertices, target_freq_ghz)
-    k_solve = _num_to_solve(num_modes, K_reduced.shape[0])
-    eigenvalues, eigvecs_reduced = solve_eigenmodes_eigsh(
-        K_reduced, M_reduced, num_eigenmodes=k_solve, sigma=sigma)
-
     # 偽モード除去の閾値は常に自動 sigma 基準（指定周波数でスケールしない）
+    threshold = _spurious_threshold(mesh.vertices)
+    eigenvalues, eigvecs_reduced = _solve_reduced(
+        K_reduced, M_reduced, num_modes, sigma, sigma_nearest, threshold)
+
     freqs, evals, evecs = _select_modes(
-        eigenvalues, eigvecs_reduced, T, num_modes, _sigma(mesh.vertices) / 100,
+        eigenvalues, eigvecs_reduced, T, num_modes, threshold,
         sigma_nearest=sigma_nearest)
 
     return HOMResult(
@@ -245,7 +294,7 @@ def solve_hom_traveling(mesh: HOMMeshData, num_modes: int = 10,
     num_elements = len(mesh.simplices)
     sigma, sigma_nearest = _resolve_sigma(mesh.vertices, target_freq_ghz)
     # 偽モード除去の閾値は常に自動 sigma 基準（指定周波数でスケールしない）
-    spurious_threshold = _sigma(mesh.vertices) / 1000
+    spurious_threshold = _spurious_threshold(mesh.vertices)
 
     periodic = {}
     for theta_deg in phase_shifts:
@@ -274,9 +323,8 @@ def solve_hom_traveling(mesh: HOMMeshData, num_modes: int = 10,
 
         K_reduced, M_reduced = apply_bc_transformation_hermitian(
             K_global, M_global, T)
-        k_solve = _num_to_solve(num_modes, K_reduced.shape[0])
-        eigenvalues, eigvecs_reduced = solve_eigenmodes_eigsh(
-            K_reduced, M_reduced, num_eigenmodes=k_solve, sigma=sigma)
+        eigenvalues, eigvecs_reduced = _solve_reduced(
+            K_reduced, M_reduced, num_modes, sigma, sigma_nearest, spurious_threshold)
 
         freqs, evals, evecs = _select_modes(
             eigenvalues, eigvecs_reduced, T, num_modes, spurious_threshold,

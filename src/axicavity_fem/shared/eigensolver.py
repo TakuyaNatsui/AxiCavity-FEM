@@ -144,7 +144,7 @@ def solve_eigenmodes_lobpcg(K, M, num_eigenmodes=5,
 
 def solve_eigenmodes_eigsh(K, M, num_eigenmodes=5, sigma=None,
                            which="LM", tol=1e-9, use_pardiso=True,
-                           pardiso_min_dof=_PARDISO_MIN_DOF):
+                           pardiso_min_dof=_PARDISO_MIN_DOF, verbose=True):
     """eigsh (shift-invert) による実対称一般化固有値問題.
 
     定在波 TM0 では ver1 と同じく ``which='LA'`` を指定する。
@@ -173,6 +173,7 @@ def solve_eigenmodes_eigsh(K, M, num_eigenmodes=5, sigma=None,
         pardiso_min_dof: PARDISO を使う最小 DOF 数。小規模では
             PARDISO の固定コスト（約 1 秒）が支配的で SuperLU の方が
             速いため（既定 20,000 ≈ 実測クロスオーバー）。
+        verbose: False で解き直しと「要求数に届かず」の表示を出さない（呼び出し側が別の方法で補うとき。3.0.2）。
 
     Returns:
         (eigenvalues, eigenvectors)。
@@ -200,16 +201,18 @@ def solve_eigenmodes_eigsh(K, M, num_eigenmodes=5, sigma=None,
             return vals_c, vecs_c
         if best_clean is None or len(vals_c) > len(best_clean[0]):
             best_clean = (vals_c, vecs_c)
-        if attempt < _SOLVE_ATTEMPTS - 1:
+        if attempt < _SOLVE_ATTEMPTS - 1 and verbose:
             print(f"情報: 収束モード {len(vals_c)}/{num_eigenmodes} 本 "
                   f"(残差 >= {_RESIDUAL_TOL:.0e} の偽モードを除外)"
                   f"要求数を増やして解き直し ({attempt + 2}/{_SOLVE_ATTEMPTS})")
     if len(best_clean[0]) > 0:
-        print(f"警告: 収束モードが要求数に届かず "
-              f"{len(best_clean[0])}/{num_eigenmodes} 本のみ返します")
+        if verbose:
+            print(f"警告: 収束モードが要求数に届かず "
+                  f"{len(best_clean[0])}/{num_eigenmodes} 本のみ返します")
         return best_clean
-    print(f"警告: 収束モードなし（最小の最大相対残差 {fallback_res:.1e}）。"
-          "従来どおり残差最小の解を返します（偽モードの可能性大）")
+    if verbose:
+        print(f"警告: 収束モードなし（最小の最大相対残差 {fallback_res:.1e}）。"
+              "従来どおり残差最小の解を返します（偽モードの可能性大）")
     return fallback
 
 

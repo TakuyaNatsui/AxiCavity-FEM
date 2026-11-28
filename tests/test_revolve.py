@@ -1,7 +1,6 @@
 """回転体と 3D の場（gui/core/revolve.py、Qt / VTK 不要）: グリッドの点と wedge、φ 依存（cos 型 / sin 型）、
 ガウスの法則による符号の確認、電気力線の折れ線、ResultRenderer からの振幅（TM0 / HOM、定在波 / 進行波）."""
 
-from pathlib import Path
 
 import numpy as np
 import pytest
@@ -18,11 +17,17 @@ from axicavity_fem.gui.core.revolve import (   # noqa: E402
     split_triangles,
 )
 
-SAMPLES = Path(__file__).resolve().parents[1] / "samples"
-TM0_SW = SAMPLES / "diel_simple1_SW_TM0_processed.h5"
-TM0_TW = SAMPLES / "s-band_1cell_TW_TM0_processed.h5"
-HOM_SW = SAMPLES / "sphere50mm_SW_HOM_processed.h5"
-HOM_TW = SAMPLES / "s-band_1cell_TW_HOM_processed.h5"
+TM0_SW = TM0_TW = HOM_SW = HOM_TW = None             # _sample_files が入れる
+
+
+@pytest.fixture(autouse=True, scope="module")
+def _sample_files(sample_results):
+    """結果のファイルはテストの最初にその場で作る（3.0.2。公開ファイルの samples/ には結果を置かない）."""
+    global TM0_SW, TM0_TW, HOM_SW, HOM_TW
+    TM0_SW = sample_results("diel_simple1_SW_TM0")
+    TM0_TW = sample_results("s-band_1cell_TW_TM0")
+    HOM_SW = sample_results("sphere50mm_SW_HOM")
+    HOM_TW = sample_results("s-band_1cell_TW_HOM")
 
 
 def _square():
@@ -111,7 +116,6 @@ def test_time_phase_only_for_traveling_waves():
     assert at90[3] == pytest.approx(at0[0])                                   # φ = 270°, n = 1, θ = 90°
 
 
-@pytest.mark.skipif(not HOM_SW.exists(), reason="サンプル結果なし")
 def test_sign_convention_by_gauss_law():
     """コアの curl の式から導いた cos 型 / sin 型の規則を、∇·H = 0（と ∇·E = 0）で数値的に確かめる.
 
@@ -150,7 +154,6 @@ def test_sign_convention_by_gauss_law():
     assert fields.is_hom and not fields.traveling and fields.n == 1 and np.isrealobj(fields.Hz)
 
 
-@pytest.mark.skipif(not (TM0_SW.exists() and TM0_TW.exists() and HOM_TW.exists()), reason="サンプル結果なし")
 def test_mode_fields_from_renderer_and_e_lines():
     from axicavity_fem.gui.ui.result_renderer import ResultData, ResultRenderer, Selection
 

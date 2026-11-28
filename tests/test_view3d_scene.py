@@ -1,7 +1,6 @@
 """3D 描画（gui/ui/view3d_scene.py）をオフスクリーンの pyvista で: アクターの有無がオプションに従う、場の差し替え、
 扇形、横断面、矢印、電気力線、色の範囲、PNG と GIF。Qt は使わない（QtInteractor は offscreen で落ちる）."""
 
-from pathlib import Path
 
 import numpy as np
 import pytest
@@ -20,9 +19,15 @@ from axicavity_fem.gui.ui.view3d_scene import (                                 
     sample_indices,
 )
 
-SAMPLES = Path(__file__).resolve().parents[1] / "samples"
-TM0_TW = SAMPLES / "s-band_1cell_TW_TM0_processed.h5"
-HOM_SW = SAMPLES / "s-band_1cell_SW_HOM_processed.h5"
+TM0_TW = HOM_SW = None                               # sample_files が入れる
+
+
+@pytest.fixture(scope="module")
+def sample_files(sample_results):
+    """結果のファイルはその場で作る（3.0.2。公開ファイルの samples/ には結果を置かない）."""
+    global TM0_TW, HOM_SW
+    TM0_TW = sample_results("s-band_1cell_TW_TM0")
+    HOM_SW = sample_results("s-band_1cell_SW_HOM")
 
 
 @pytest.fixture
@@ -138,7 +143,7 @@ def test_time_phase_changes_traveling_fields_only(plotter):
     assert scene._clim == (0.0, pytest.approx(np.sqrt(2)))                  # 範囲は振幅（|A|）で固定
 
 
-@pytest.mark.skipif(not (TM0_TW.exists() and HOM_SW.exists()), reason="サンプル結果なし")
+@pytest.mark.usefixtures("sample_files")
 def test_real_results_png_and_gif(plotter, tmp_path):
     from axicavity_fem.gui.ui.result_renderer import ResultData, ResultRenderer, Selection
 

@@ -183,7 +183,7 @@ def test_stored_energy_scales_with_eps_r(tmp_path):
     （eigsh の M 正規化と切り離すため、固定の固有ベクトルで直接 _stored_energy を比較）
     """
     from axicavity_fem.fem_hom.post_process import _stored_energy
-    from axicavity_fem.fem_hom.field_recon import split_hom_dofs
+    from axicavity_fem.fem_hom.field_recon import split_hom_dofs_rE
     from axicavity_fem.shared.constants import EPS0
 
     n = 1
@@ -193,12 +193,11 @@ def test_stored_energy_scales_with_eps_r(tmp_path):
     num_edges = mesh.num_edges
     num_elements = len(mesh.simplices)
     num_nodes = len(mesh.vertices)
-    ev, ev_lt, face, E_theta = split_hom_dofs(
-        evec, num_edges, num_elements, num_nodes, 1, n,
-        mesh.vertices, mesh.simplices)
+    ev, ev_lt, face, rE_theta = split_hom_dofs_rE(          # 3.0.2: 節点は rE_θ のまま渡す
+        evec, num_edges, num_elements, num_nodes, 1, n)
 
     args = (mesh.simplices, mesh.vertices, mesh.edge_index_map, 1,
-            ev, ev_lt, face, E_theta, 1.0, EPS0)
+            ev, ev_lt, face, rE_theta, 1.0, EPS0)
     U_vac = _stored_energy(*args, eps_r_per_element=None)
     U_eps = _stored_energy(*args,
                            eps_r_per_element=np.full(num_elements, 4.0))

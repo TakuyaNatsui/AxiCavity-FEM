@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import math
 from argparse import Namespace
-from pathlib import Path
 
 import numpy as np
 import pytest
@@ -23,8 +22,12 @@ from axicavity_fem.fem_hom.solver import _resolve_sigma as _hom_resolve_sigma
 from axicavity_fem.fem_tm0.solver import _resolve_sigma, _sigma_from_rmax, _to_ghz
 from axicavity_fem.shared.constants import C0, k2_from_freq_ghz
 
-_MESH_DIR = Path(__file__).resolve().parents[1] / "samples"
-_SPHERE = _MESH_DIR / "sphere50mm.msh"
+
+
+@pytest.fixture(scope="module")
+def sphere(sample_mesh):
+    """samples/sphere50mm.gmshproj から作ったメッシュ（3.0.2 から。以前は samples/ に .msh を置いていた）."""
+    return sample_mesh("sphere50mm")
 
 
 # ---------------------------------------------------------------- 単位変換
@@ -119,14 +122,13 @@ def test_target_freq_normalization():
 
 
 # ------------------------------------------------------------------- e2e
-@pytest.mark.skipif(not _SPHERE.exists(), reason="sphere50mm.msh なし")
-def test_tm0_target_freq_selects_that_band(tmp_path):
+def test_tm0_target_freq_selects_that_band(tmp_path, sphere):
     """指定周波数の近傍モードが返り、最低次モードは選ばれないこと."""
     pytest.importorskip("gmsh")
     from axicavity_fem.shared.mesh_loader import load_mesh
     from axicavity_fem.fem_tm0.solver import solve_tm0_standing
 
-    mesh = load_mesh(str(_SPHERE), 2)
+    mesh = load_mesh(str(sphere), 2)
     base = solve_tm0_standing(mesh, num_modes=6)
     freqs_auto = np.sort(np.asarray(base.frequencies))
     assert len(freqs_auto) >= 4
@@ -141,14 +143,13 @@ def test_tm0_target_freq_selects_that_band(tmp_path):
     assert np.min(np.abs(freqs - freqs_auto[0])) / freqs_auto[0] > 1e-3
 
 
-@pytest.mark.skipif(not _SPHERE.exists(), reason="sphere50mm.msh なし")
-def test_hom_target_freq_selects_that_band():
+def test_hom_target_freq_selects_that_band(sphere):
     """HOM も指定周波数近傍のモードを返す（最低次からではない）."""
     pytest.importorskip("gmsh")
     from axicavity_fem.fem_hom.solver import solve_hom_standing
     from axicavity_fem.shared.mesh_loader import load_mesh_hom
 
-    mesh = load_mesh_hom(str(_SPHERE), 1, 2)
+    mesh = load_mesh_hom(str(sphere), 1, 2)
     freqs_auto = np.sort(np.asarray(
         solve_hom_standing(mesh, num_modes=6).normal.frequencies))
     assert len(freqs_auto) >= 5
@@ -161,15 +162,14 @@ def test_hom_target_freq_selects_that_band():
     assert np.min(np.abs(freqs - freqs_auto[0])) / freqs_auto[0] > 1e-3
 
 
-@pytest.mark.skipif(not _SPHERE.exists(), reason="sphere50mm.msh なし")
-def test_cli_solve_records_target_freq(tmp_path):
+def test_cli_solve_records_target_freq(tmp_path, sphere):
     pytest.importorskip("gmsh")
     pytest.importorskip("h5py")
     from axicavity_fem.cli.main import cli_main
     from axicavity_fem.shared.hdf5_io import read_results
 
     out = tmp_path / "auto.h5"
-    assert cli_main(["solve", "--type", "tm0", "-m", str(_SPHERE),
+    assert cli_main(["solve", "--type", "tm0", "-m", str(sphere),
                      "--elem-order", "2", "--num-modes", "3",
                      "-o", str(out)]) == 0
     # 未指定なら属性は増えない（従来ファイルと同じ構成）
@@ -179,7 +179,7 @@ def test_cli_solve_records_target_freq(tmp_path):
 
     out2 = tmp_path / "targeted.h5"
     f_target = float(f_auto[-1])
-    assert cli_main(["solve", "--type", "tm0", "-m", str(_SPHERE),
+    assert cli_main(["solve", "--type", "tm0", "-m", str(sphere),
                      "--elem-order", "2", "--num-modes", "2",
                      "--target-freq", repr(f_target), "-o", str(out2)]) == 0
     data = read_results(out2)

@@ -5,6 +5,7 @@ from .post_process import (
     TM0ModeParameters,
     TM0Parameters,
     compute_tm0_parameters,
+    tm0_p_flow_volume,
     tm0_p_flow_zmin,
 )
 from .solver import (
@@ -23,5 +24,6 @@ __all__ = [
     "TM0ModeParameters",
     "TM0Parameters",
     "compute_tm0_parameters",
+    "tm0_p_flow_volume",
     "tm0_p_flow_zmin",
 ]

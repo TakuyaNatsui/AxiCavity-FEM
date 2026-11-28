@@ -91,7 +91,7 @@ shared                    ← 数学・I/O・規約の共通基盤
 | `material_resolver.py` | 領域の材料表（`.materials.json` のサイドカー）と要素ごとの ε_r / tanδ。 |
 | `expression_eval.py` | 変数と式の安全な評価器（`ast`。`eval` は使わない）。GUI の式もこれ。 |
 | `mesh_loader.py` | Gmsh 読込。`MeshData`（TM0 用: nodes, elements, element_order, physical_groups）, `load_mesh`; `HOMMeshData` + `load_mesh_hom`（エッジ + HOM 境界分類）; `compute_hom_boundary`（境界分類のみ、H5 からの再計算に使う）。 |
-| `boundary_groups.py` | BC 名分類。`BoundaryClassification`, `classify_boundaries`（PEC/E-short/M-short、`Dirichlet`→PEC エイリアス）, `find_axis_nodes`, `pec_boundary_geometry`（PEC 境界線/中点の描画用幾何。GUI/レポート共用、matplotlib 非依存）, `bc_boundary_segments`（BC 別＋BC 未指定 `"None"` の境界辺。レポートの色分け用）, `mean_edge_length`（平均メッシュサイズ）。 |
+| `boundary_groups.py` | BC 名分類。`BoundaryClassification`, `classify_boundaries`（PEC/E-short/M-short、`Dirichlet`→PEC エイリアス）, `find_axis_nodes`・`axis_tolerance`・`mesh_tolerance`（座標の許容は節点どうしの最短距離の 1e-2 倍、上限つき。3.0.2）, `unknown_boundary_names`・`warn_unknown_boundary_names`（外部メッシュの未知の境界名。`load_mesh` が警告）, `pec_boundary_geometry`（PEC 境界線/中点の描画用幾何。GUI/レポート共用、matplotlib 非依存。壁の判定は解析と同じ `_on_wall_line`：2 次は中点、1 次は線要素）, `bc_boundary_segments`（BC 別＋BC 未指定 `"None"` の境界辺。レポートの色分け用）, `mean_edge_length`（平均メッシュサイズ）。 |
 | `eigensolver.py` | 一般化固有値ソルバ。`solve_eigenmodes`(dense), `_lobpcg`, `solve_eigenmodes_eigsh`(実対称 shift-invert), `solve_eigenmodes_eigs`(複素・進行波)。 |
 | `hdf5_io.py` | 統一 HDF5 スキーマ（schema_version 2.2）。`write_results`, `read_results`, `append_post_process`, `dump_info`, `is_v2`, `load_v1_legacy`。 |
 | `cli_common.py` | `parse_phase_list`（"0:180:20" 等）, `add_common_solver_args`。 |
@@ -113,10 +113,10 @@ shared                    ← 数学・I/O・規約の共通基盤
 |---|---|
 | `element_matrices.py` | ベクトル化要素行列。`element_matrices_1st`, `element_matrices_2nd`（曲線アイソパラメトリック対応, (E,n,n) を返す）。 |
 | `assembly.py` | `assemble_global_matrices(mesh)` → (K,M) CSR。 |
-| `boundary.py` | `find_nodes_on_r0_boundary`, `build_dirichlet_nodes`（M-short ∪ 軸 r=0）, `identify_periodic_boundaries`, `create_transformation_matrix`（位相は pbc_phase 経由）, `apply_bc_transformation`。 |
+| `boundary.py` | `find_nodes_on_r0_boundary`（許容 `axis_tolerance`）, `build_dirichlet_nodes`（M-short ∪ 軸 r=0）, `identify_periodic_boundaries`（許容 `periodic_plane_tolerance`、上限 10 nm）, `create_transformation_matrix`（位相は pbc_phase 経由）, `apply_bc_transformation`。 |
 | `solver.py` | `TM0Result`, `solve_tm0_standing`, `solve_tm0_traveling`, `solve_tm0`（ファイル→解）。 |
 | `field_recon.py` | `TM0FieldReconstructor`（H_φ→E_z/E_r 再構成、点/節点/軸スキャン。既定は実部、`return_complex=True` で複素振幅）。 |
-| `post_process.py` | `compute_tm0_parameters`（U・P_loss・Q・V_eff・R/Q・群速度）, `tm0_p_flow_zmin`, `calculate_boundary_integral_quadratic`, `TM0Parameters`/`TM0ModeParameters`。 |
+| `post_process.py` | `compute_tm0_parameters`（U・P_loss・Q・V_eff・R/Q・群速度）, `tm0_p_flow_volume`（P_flow の体積平均。3.0.2）・`p_flow_volume_quadrature`, `tm0_p_flow_zmin`（断面のラインインテグラル。比較用）, `calculate_boundary_integral_quadratic`, `TM0Parameters`/`TM0ModeParameters`。 |
 
 ### fem_hom/ — HOM ソルバ（DOF: Nédélec エッジ + rE_θ 節点）
 
@@ -125,8 +125,8 @@ shared                    ← 数学・I/O・規約の共通基盤
 | `element_matrices.py` | `element_matrices_1st_batch`（Whitney）, `element_matrices_2nd_batch`（Webb 階層, 曲線対応）。 |
 | `assembly.py` | `assemble_global_matrices_1st/2nd`, `assemble_global_matrices(mesh)`, `matrix_size_hom`, `get_edge_orientation_sign`。 |
 | `boundary.py` | 変換行列各種（実/複素, 1次/2次）、`find_periodic_boundary_pairs`, `get_pec_dof_indices_1st/2nd`, `apply_bc_transformation(_hermitian)`, `reconstruct_eigenvector_transformation`。位相は pbc_phase 経由。 |
-| `solver.py` | `HOMModeSet`, `HOMResult`, `solve_hom_standing/traveling`, `solve_hom`。 |
-| `field_recon.py` | `split_hom_dofs`（フラット固有ベクトル→CT/LN・LT/LN・face・E_θ）, `calculate_E_theta_from_rE_theta`, `HOMFieldReconstructor`。 |
+| `solver.py` | `HOMModeSet`, `HOMResult`, `solve_hom_standing/traveling`, `solve_hom`。偽モード（勾配場）の閾値 `_spurious_threshold`（自動シフトの 1e-6 倍）、予測周波数が低いときの解き直し `_solve_reduced`（3.0.2）。 |
+| `field_recon.py` | `split_hom_dofs_rE`（フラット固有ベクトル→CT/LN・LT/LN・face・rE_θ）, `theta_from_rE`（要素の中の E_θ）, `split_hom_dofs`（節点の物理 E_θ つき）, `calculate_E_theta_from_rE_theta`, `HOMFieldReconstructor`（軸上の正則性と、軸に接する要素の H_z・H_r の正則性による縮小）。 |
 | `post_process.py` | `compute_hom_parameters`（U・P_loss・Q・群速度等）, `calc_p_flow_hom`, `get_pec_edges`, `HOMParameters`/`HOMModeParameters`。 |
 
 ### reports/ — 可視化・出力（純表示層, matplotlib）
@@ -189,7 +189,7 @@ shared                    ← 数学・I/O・規約の共通基盤
   TM0（節点）と HOM（エッジ+節点）を統一。HOM の分割は読み戻し後 `split_hom_dofs` で行う。
 - `results/n{N}/standing/mode_{K}/` と `results/n{N}/traveling/phase_{xxxxx}/mode_{K}/`。
   phase キーは θ_deg×10 のゼロ埋め 5 桁（120.0° → `phase_01200`）。
-- post は `/post_process/...` に attrs（Q, R_over_Q, U_stored, P_loss, P_flow_zmin, group_velocity, ...）を追記。
+- post は `/post_process/...` に attrs（Q, R_over_Q, R_over_Q_eff, T, Z, Z_eff, U_stored, P_loss, P_flow_zmin, group_velocity, ...）を追記。名前と式は `cli/cmd_post._tm0_params_to_attrs`、3.0.1 までの結果の読み替えは `shared/hdf5_io.upgrade_legacy_post`。
 - `read_results(path)` → dict（`mesh`, `parameters`, `results_by_n`, `post_process`, `solver_type`）。
   `mesh["edge_index_map"]` は読み込み時に復元される（HOM）。
 
@@ -199,7 +199,9 @@ shared                    ← 数学・I/O・規約の共通基盤
 - 2 次: `2e`=エッジ e の CT/LN、`2e+1`=LT/LN、`2·num_edges + 2k(+1)`=要素 k の face DOF(N7,N8)、
   `2·num_edges + 2·num_elem + i`=節点 i（n>0）。
 - 符号: CT/LN のみエッジ向き（昇順 +1）に応じて ±1。LT/LN・face・node は +1。
-- 節点 DOF は **rE_θ**（r 倍した量）。物理 E_θ へは `calculate_E_theta_from_rE_theta`（n=1 は軸上を近傍平均で補間）。
+- 節点 DOF は **rE_θ**（r 倍した量）。要素の中の E_θ は rE_θ を形状関数で補間して r で割る（`field_recon.theta_from_rE`。post の U・P_loss・P_flow と場の再構成が共通に使う。
+  節点で E_θ に直してから補間すると、要素の中で r が大きく変わる細い内導体で解と違う場になる。3.0.1 までのバグ）。節点の物理 E_θ が要るときだけ `calculate_E_theta_from_rE_theta`（n=1 は軸上を近傍平均で補間）。
+  生の DOF は `split_hom_dofs_rE`、節点の物理 E_θ つきは `split_hom_dofs`。
 
 ### 3.3 主な dataclass
 
@@ -226,8 +228,11 @@ shared                    ← 数学・I/O・規約の共通基盤
   3.0.0 までは r_max だけを外していた。内部の固定辺が無いセルでは、周期面のラベルは周波数に影響しない（1e-7 以下。軸の端の節点は端面が E-short なら固定、それ以外は周期条件）。
 
 ### 4.3 P_flow
-- z=z_min 断面のラインインテグラル。TM0 係数 **−π/(ωε₀)**、HOM 係数 **+π/(ωμ₀)**。
-  数値プリミティブ（3 点ガウス線積分）は `physics_core.power_flow.edge_line_integral_3point`。
+- 断面を通る電力。TM0 係数 **−π/(ωε₀)**、HOM 係数 **+π/(ωμ₀)**。HOM は z=z_min 断面のラインインテグラル
+  （数値プリミティブ（3 点ガウス線積分）は `physics_core.power_flow.edge_line_integral_3point`）。TM0 は 3.0.2 からセル全体の平均
+  (1/L)∫S_z dV（`fem_tm0.post_process.tm0_p_flow_volume`。幾何の前計算 `p_flow_volume_quadrature` を位相・モードで共有）。周期面が壁の鋭い先端を
+  通ると断面のラインインテグラルは −15〜−30% ずれ h^0.5 でしか縮まなかった。体積平均の v_g は L dω/dθ と一致する（2 次要素で 2e-4）。
+  比較用に `tm0_p_flow_zmin` を残す。被積分関数は r を掛けた S_z（ver1 の 1/r の誤りと混同しないこと）。
 - HOM の被積分関数は `Im[E_r c*]·r − n·Im[E_θ E_z*] + Im[E_θ (∂_z E_θ)*]·r`（E_θ = E_φ/j。導出は PHYSICS_AND_CONVENTIONS.md）。
   第 2 項が `Re` だと E_z を持つ n≥1 の進行波で v_g・α が誤る（3.0.0 までのバグ）。v_g は `L dω/dθ`（固有周波数だけ）で確かめられる。
 
@@ -242,6 +247,7 @@ shared                    ← 数学・I/O・規約の共通基盤
 ### 4.5 蓄積エネルギー U（HOM）
 - eigsh の M 正規化（vᴴMv=1）により、HOM の U は全モードで **π·ε₀**（≈2.782e-11）になる
   （U = ½ε₀·2π∫ε_r|E|²r dA。M は ∫ε_r(...)r dA で 2π を含まない）。Q の差は P_loss が担う。
+  E_θ を rE_θ の補間で求めるので、直線の要素だけのメッシュでは U = ½ε₀·2π·vᴴMv と丸め誤差で一致する（`tests/test_hom_thin_conductor.py`）。
 - 3.0.0 までは定在波だけ係数が 1 で（ver1 の「係数 2 省略の行列に対する補正」。U は M を使わず |E|² を直接積分しているので
   補正は要らなかった）、定在波の U・Q_wall・P_diel（n=0 で tanδ=0 なら Q も）が 2 倍だった。TM0 ソルバ、θ=0 の周期セル、解析解のいずれとも 2 倍ずれていた。
 

@@ -24,7 +24,8 @@ def parse_phase_list(phase_str: str) -> list[float]:
       - 混合:          ``"0:180:20,270"``
 
     Returns:
-        ソート済み・重複排除済みの位相リスト [度]。
+        ソート済み・重複排除済みの位相リスト [度]。1e-6° に丸める（レンジの 0.30000000000000004 などを 0.3 に。
+        HDF5 のグループ名はこの細かさで区別する。3.0.2）。
     """
     phases: list[float] = []
     for part in phase_str.split(","):
@@ -41,7 +42,7 @@ def parse_phase_list(phase_str: str) -> list[float]:
                 phases.extend([start, end])
         else:
             phases.append(float(part))
-    return sorted(set(phases))
+    return sorted({round(float(p), 6) + 0.0 for p in phases})      # + 0.0: -0.0 を 0.0 に
 
 
 def add_common_solver_args(parser: argparse.ArgumentParser) -> None:

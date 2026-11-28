@@ -76,6 +76,12 @@ def report_argv(doc: AxiDocument, h5: str, output_dir: Optional[str] = None,
     return argv
 
 
+def _exact(value) -> str:
+    """数値の短い表記（:g）。値が変わるとき（120.0001 の :g は 120）だけ repr."""
+    text = f"{float(value):g}"
+    return text if float(text) == float(value) else repr(float(value))
+
+
 def export_argv(solver_type: str, input_file: str, output: str, shape: str, mode: int, n: Optional[int] = None,
                 phase: Optional[float] = None, time_phase: float = 0.0, params: Optional[dict] = None) -> list[str]:
     """場の書き出し（``export`` サブコマンド）の argv. ``params`` は書き出しダイアログの値
@@ -85,7 +91,7 @@ def export_argv(solver_type: str, input_file: str, output: str, shape: str, mode
     if solver_type == "hom" and n is not None:
         argv += ["--n", str(int(n))]
     if phase is not None:
-        argv += ["--phase", f"{float(phase):g}"]
+        argv += ["--phase", _exact(phase)]
     if time_phase:
         argv += ["--time-phase", f"{float(time_phase):g}"]
     pair = lambda v: f"{v[0]:g},{v[1]:g}"  # noqa: E731

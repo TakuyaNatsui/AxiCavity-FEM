@@ -122,13 +122,11 @@ def test_cancel_and_errors(tmp_path):
         analysis_pipeline.run_job("nope", bad)
 
 
-def test_export_field_job(tmp_path):
-    """場の書き出し（kind = export）: ver2.3 のサンプル結果を入力に area / axis を h5 + txt で書く."""
+def test_export_field_job(tmp_path, sample_results):
+    """場の書き出し（kind = export）: サンプルの結果を入力に area / axis を h5 + txt で書く."""
     from axicavity_fem.gui.jobs.commands import export_argv
 
-    source = SAMPLES / "diel_simple1_SW_TM0_processed.h5"
-    if not source.exists():
-        pytest.skip("サンプル結果なし")
+    source = sample_results("diel_simple1_SW_TM0")
     folder = tmp_path / "exp"
     folder.mkdir()
     (folder / "model_SW_TM0_processed.h5").write_bytes(source.read_bytes())

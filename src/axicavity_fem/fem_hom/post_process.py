@@ -11,6 +11,7 @@ P_flow のラインインテグラルは規約セーフティ層
 
 from __future__ import annotations
 
+import warnings
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -29,7 +30,7 @@ from ..shared.element_functions import (
 )
 from ..shared.quadrature import integration_points_triangle
 from .boundary import periodic_tolerance
-from .field_recon import split_hom_dofs
+from .field_recon import split_hom_dofs_rE, theta_from_rE
 
 
 def _triangle_area(verts):
@@ -76,7 +77,7 @@ def get_pec_edges(simplices, edge_index_map, pec_loss_edge_indices):
 
 
 def calc_p_flow_hom(simplices, vertices, edge_vectors, edge_vectors_lt,
-                    face_vectors, E_theta_nodal, edge_index_map,
+                    face_vectors, rE_theta_nodal, edge_index_map,
                     element_order, omega, n_mode, mu0=MU0):
     """z=z_min 断面のポインティング z 成分積分から電力流 P_flow を計算する.
 
@@ -86,8 +87,9 @@ def calc_p_flow_hom(simplices, vertices, edge_vectors, edge_vectors_lt,
 
     Args:
         simplices, vertices, edge_index_map: メッシュ。
-        edge_vectors, edge_vectors_lt, face_vectors, E_theta_nodal: 分割済み DOF
-            （E_theta_nodal は物理 E_theta）。
+        edge_vectors, edge_vectors_lt, face_vectors, rE_theta_nodal: 分割済み DOF
+            （:func:`~axicavity_fem.fem_hom.field_recon.split_hom_dofs_rE`。節点は FEM の未知数 rE_θ。3.0.1 までは
+            節点の物理 E_θ を受け取って補間していた）。
         element_order, omega, n_mode: 要素次数・角周波数・方位角次数。
 
     Returns:
@@ -128,7 +130,7 @@ def calc_p_flow_hom(simplices, vertices, edge_vectors, edge_vectors_lt,
         f_dofs = (face_vectors[2 * elem_idx:2 * elem_idx + 2]
                   if element_order == 2 and face_vectors is not None
                   else [0.0, 0.0])
-        nod = (E_theta_nodal[elem] if (n_mode != 0 and E_theta_nodal is not None)
+        nod = (rE_theta_nodal[elem] if (n_mode != 0 and rE_theta_nodal is not None)
                else np.zeros(len(elem)))
 
         L_edge = abs(vertices[n2_idx, 1] - vertices[n1_idx, 1])
@@ -161,9 +163,8 @@ def calc_p_flow_hom(simplices, vertices, edge_vectors, edge_vectors_lt,
                 curl_Ezr = (ct[0] + ct[1] + ct[2]) * (2.0 / A2)
 
             E_z, E_r = vec_zr[0], vec_zr[1]
-            if n_mode != 0 and E_theta_nodal is not None:
-                E_phi = np.dot(nod, G)
-                dEphi_dz = np.dot(nod, gradG[:, 0])
+            if n_mode != 0 and rE_theta_nodal is not None and r > 0.0:
+                E_phi, dEphi_dz, _ = theta_from_rE(nod, G, gradG, r)
             else:
                 E_phi = dEphi_dz = 0.0
 
@@ -212,12 +213,13 @@ class HOMParameters:
 
 
 def _stored_energy(simplices, vertices, edge_index_map, element_order,
-                   ev, ev_lt, face, E_theta, u_coeff, eps0,
+                   ev, ev_lt, face, rE_theta, u_coeff, eps0,
                    eps_r_per_element=None):
     """U = u_coeff·2π·∫ε₀·ε_r·|E|²·r dA を全要素 7 点求積で計算する.
 
     誘電体では電気エネルギー密度 ½ε₀ε_r|E|² に従い、各要素の寄与に ε_r を
     乗じる（E 場ベース）。``eps_r_per_element=None`` なら全域 ε_r=1（真空）。
+    ``rE_theta`` は節点の rE_θ（FEM の未知数。:func:`theta_from_rE` で補間する。直線の要素では u_coeff·ε₀·2π·xᴴMx と一致）。
     """
     pts = integration_points_triangle[7]
     coords_L = pts["coords"]
@@ -234,7 +236,7 @@ def _stored_energy(simplices, vertices, edge_index_map, element_order,
                                 element_order)
         f_dofs = (face[2 * elem_idx:2 * elem_idx + 2]
                   if element_order == 2 and face is not None else [0, 0])
-        nod = E_theta[simplex] if E_theta is not None else np.zeros(len(simplex))
+        nod = rE_theta[simplex] if rE_theta is not None else np.zeros(len(simplex))
 
         for p in range(len(weights)):
             L = coords_L[p]
@@ -252,14 +254,14 @@ def _stored_energy(simplices, vertices, edge_index_map, element_order,
                 G = L
                 vec_zr = ct[0] * N[0] + ct[1] * N[1] + ct[2] * N[2]
             E2 = (np.abs(vec_zr[0]) ** 2 + np.abs(vec_zr[1]) ** 2
-                  + np.abs(np.dot(nod, G)) ** 2)
+                  + np.abs(np.dot(nod, G) / r) ** 2)          # E_θ = rE_θ/r（7 点則の点は要素の内部なので r > 0）
             U += (u_coeff * eps0 * eps_r * E2) * (2.0 * np.pi * r) * (w * area)
     return U
 
 
 def _wall_loss(simplices, vertices, edge_index_map, element_order, n,
-               pec_edges, ev, ev_lt, face, E_theta, omega, conductivity, mu0):
-    """P_loss = π·Rs·∫|H_tan|²·r dl を PEC 辺で 3 点求積する."""
+               pec_edges, ev, ev_lt, face, rE_theta, omega, conductivity, mu0):
+    """P_loss = π·Rs·∫|H_tan|²·r dl を PEC 辺で 3 点求積する（``rE_theta`` は節点の rE_θ）."""
     rs_ohm = (np.sqrt(omega * mu0 / (2.0 * conductivity))
               if conductivity > 0 else 0.0)
     q1d_pts = [-np.sqrt(0.6), 0.0, np.sqrt(0.6)]
@@ -283,7 +285,7 @@ def _wall_loss(simplices, vertices, edge_index_map, element_order, n,
                                 element_order)
         f_dofs = (face[2 * elem_idx:2 * elem_idx + 2]
                   if element_order == 2 and face is not None else [0, 0])
-        nod = (E_theta[simplices[elem_idx]] if E_theta is not None
+        nod = (rE_theta[simplices[elem_idx]] if rE_theta is not None
                else np.zeros(len(simplices[elem_idx])))
 
         for xi, wi in zip(q1d_pts, q1d_w):
@@ -315,11 +317,9 @@ def _wall_loss(simplices, vertices, edge_index_map, element_order, n,
                 Ez_p = ct[0] * N[0][0] + ct[1] * N[1][0] + ct[2] * N[2][0]
                 Er_p = ct[0] * N[0][1] + ct[1] * N[1][1] + ct[2] * N[2][1]
 
-            Et_p = np.dot(nod, G)
-            dEt_dz = np.dot(nod, gradG[:, 0])
-            dEt_dr = np.dot(nod, gradG[:, 1])
             r_s = max(r_e, 1e-9)
-            drEt_dr = Et_p + r_s * dEt_dr
+            # 3.0.1 までは節点の E_θ を補間していた（細い内導体の上の要素で FEM の場と違い、TE11 の Q が −49%）
+            _, dEt_dz, drEt_dr = theta_from_rE(nod, G, gradG, r_s)
 
             # コアの変数では r, z 成分の 2 項は同相（field_recon の H と同じ）
             curlE_r = (n / r_s) * Ez_p - dEt_dz
@@ -370,6 +370,9 @@ def compute_hom_parameters(result, conductivity: float = 5.8e7,
     cell_length = float(np.max(vertices[:, 0]) - np.min(vertices[:, 0]))
     pec_edges = get_pec_edges(simplices, edge_index_map,
                               result.pec_loss_edge_indices)
+    if not pec_edges:
+        warnings.warn(f"[HOM] n = {n}: PEC の壁が無いので壁損失は 0 で、Q・Q_wall・α は 0 と表示されます（壁のラベルを確かめてください）。",
+                      UserWarning, stacklevel=2)
 
     out = HOMParameters(n=n, analysis_type=result.analysis_type,
                         conductivity=conductivity, cell_length=cell_length)
@@ -386,15 +389,15 @@ def compute_hom_parameters(result, conductivity: float = 5.8e7,
         for m in range(len(modeset.frequencies)):
             freq_ghz = float(modeset.frequencies[m])
             omega = 2.0 * np.pi * freq_ghz * 1e9
-            ev, ev_lt, face, E_theta = split_hom_dofs(
+            ev, ev_lt, face, rE_theta = split_hom_dofs_rE(      # 節点は rE_θ のまま（3.0.2）
                 modeset.eigenvectors[m], num_edges, num_elements, num_nodes,
-                order, n, vertices, simplices)
+                order, n)
 
             U = _stored_energy(simplices, vertices, edge_index_map, order,
-                               ev, ev_lt, face, E_theta, u_coeff, EPS0,
+                               ev, ev_lt, face, rE_theta, u_coeff, EPS0,
                                eps_r_per_element=eps_r_per_element)
             P_loss = _wall_loss(simplices, vertices, edge_index_map, order, n,
-                                pec_edges, ev, ev_lt, face, E_theta, omega,
+                                pec_edges, ev, ev_lt, face, rE_theta, omega,
                                 conductivity, MU0)
             q_wall = (omega * U / P_loss) if P_loss > 0 else 0.0
 
@@ -409,7 +412,7 @@ def compute_hom_parameters(result, conductivity: float = 5.8e7,
                        if eps_r_per_element is not None else tand)
                 # U と同一機構・同一係数で ε_r·tanδ 重みの |E|² 積分を評価
                 W_tand = _stored_energy(simplices, vertices, edge_index_map,
-                                        order, ev, ev_lt, face, E_theta,
+                                        order, ev, ev_lt, face, rE_theta,
                                         u_coeff, EPS0, eps_r_per_element=eff)
                 if W_tand > 0.0:
                     q_diel = U / W_tand
@@ -424,7 +427,7 @@ def compute_hom_parameters(result, conductivity: float = 5.8e7,
                                    p_diel=p_diel)
             if is_traveling:
                 p_flow = calc_p_flow_hom(
-                    simplices, vertices, ev, ev_lt, face, E_theta,
+                    simplices, vertices, ev, ev_lt, face, rE_theta,
                     edge_index_map, order, omega, n)
                 mp.p_flow = p_flow
                 mp.v_group_c = ((p_flow * cell_length / U) / C0

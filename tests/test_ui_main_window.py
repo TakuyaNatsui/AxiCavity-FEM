@@ -580,14 +580,12 @@ def test_target_result_of_a_shown_result_without_output():
     assert MainWindow._target_result(win_like) is failed
 
 
-def test_results_tab_with_sample_files(qtbot, win, monkeypatch, tmp_path):
+def test_results_tab_with_sample_files(qtbot, win, monkeypatch, tmp_path, sample_results):
     """結果タブ: 外部の h5 を開く → 表示オプション → 場の値 → PNG / GIF / 場の書き出し（子プロセス）→ HOM."""
     from axicavity_fem.gui.ui.dialogs import export_field, gif
 
-    tw = SAMPLES / "s-band_1cell_TW_TM0_processed.h5"
-    hom = SAMPLES / "s-band_1cell_SW_HOM_processed.h5"
-    if not (tw.exists() and hom.exists()):
-        pytest.skip("サンプル結果なし")
+    tw = sample_results("s-band_1cell_TW_TM0")
+    hom = sample_results("s-band_1cell_SW_HOM")
     model, view, panel = win.result_model, win.result_view, win.results_panel
     assert not win.png_action.isEnabled() and not win.gif_action.isEnabled() and not win.view3d_action.isEnabled()
     assert win.open_path(tw)                                                # 起動引数と同じ経路

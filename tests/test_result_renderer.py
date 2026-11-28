@@ -1,7 +1,6 @@
-"""結果の読み込みと描画（gui/ui/result_renderer.py、Qt 非依存）: ver2.3 のサンプル結果（samples/*.h5）で
+"""結果の読み込みと描画（gui/ui/result_renderer.py、Qt 非依存）: サンプルをその場で解いた結果（conftest の sample_results）で
 TM0 定在波 / 進行波、HOM、post の値、モード表、場の値、GIF（ver2.3 test_result_viewer の移植）."""
 
-from pathlib import Path
 
 import numpy as np
 import pytest
@@ -21,15 +20,18 @@ from axicavity_fem.gui.ui.result_renderer import (         # noqa: E402
     render_gif,
 )
 
-SAMPLES = Path(__file__).resolve().parents[1] / "samples"
-TM0_SW = SAMPLES / "diel_simple1_SW_TM0_processed.h5"
-TM0_TW = SAMPLES / "s-band_1cell_TW_TM0_processed.h5"
-HOM_SW = SAMPLES / "s-band_1cell_SW_HOM_processed.h5"
-HOM_TW = SAMPLES / "s-band_1cell_TW_HOM_processed.h5"
-RAW = SAMPLES / "s-band_1cell_SW_TM0.h5"
+TM0_SW = TM0_TW = HOM_SW = HOM_TW = RAW = None       # _sample_files が入れる
 
-pytestmark = pytest.mark.skipif(not all(p.exists() for p in (TM0_SW, TM0_TW, HOM_SW, HOM_TW, RAW)),
-                                reason="samples のサンプル結果なし")
+
+@pytest.fixture(autouse=True, scope="module")
+def _sample_files(sample_results):
+    """結果のファイルはテストの最初にその場で作る（3.0.2。公開ファイルの samples/ には結果を置かない）."""
+    global TM0_SW, TM0_TW, HOM_SW, HOM_TW, RAW
+    TM0_SW = sample_results("diel_simple1_SW_TM0", legacy=True)      # 3.0.1 までの post の名前（読み替えの試験）
+    TM0_TW = sample_results("s-band_1cell_TW_TM0")
+    HOM_SW = sample_results("s-band_1cell_SW_HOM")
+    HOM_TW = sample_results("s-band_1cell_TW_HOM")
+    RAW = sample_results("s-band_1cell_SW_TM0")
 
 
 def _figure():
@@ -45,7 +47,7 @@ def test_tm0_standing_with_dielectric():
     sel = data.normalize(Selection(n=5, phase=90.0, mode=99))
     assert sel == Selection(n=0, phase=None, mode=9, time_phase=0.0)
     params = data.post_params(Selection())
-    assert params["Q"] > 1000 and params["R_over_Q"] > 0 and params["Q_wall"] == pytest.approx(params["Q"])
+    assert params["Q"] > 1000 and params["R_over_Q_eff"] > 0 and params["Q_wall"] == pytest.approx(params["Q"])
     zmin, zmax, rmin, rmax = data.bounds
     assert zmin == 0 and rmin == 0 and zmax > 0 and rmax > 0
     assert data.title(Selection()) == "Mode 0: f = 2.409300 GHz (standing)"
@@ -75,7 +77,9 @@ def test_tm0_standing_with_dielectric():
 def test_mode_rows_and_columns():
     rows = mode_rows(ResultData(TM0_SW))
     assert len(rows) == 10 and rows[0]["index"] == 0 and rows[3]["f_GHz"] > rows[0]["f_GHz"]
-    assert {"Q", "Q_wall", "Q_diel", "R_over_Q", "V_eff", "U_stored", "P_loss", "P_diel"} <= set(rows[0])
+    # このサンプルは 3.0.1 までの post: R_over_Q は R/Q_eff として読む
+    assert {"Q", "Q_wall", "Q_diel", "R_over_Q_eff", "V_eff", "U_stored", "P_loss", "P_diel"} <= set(rows[0])
+    assert "R_over_Q" not in rows[0]
     assert [c[0] for c in MODE_COLUMNS][:4] == ["Q", "Q_wall", "Q_diel", "R_over_Q"]
     raw = ResultData(RAW)
     assert not raw.has_post and raw.post_params(Selection()) is None

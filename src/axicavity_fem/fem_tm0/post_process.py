@@ -4,9 +4,12 @@ ver1 ``FEM_code/post_process_unified.py`` の物理計算部
 （``calc_p_flow`` と ``run_parameter_calculation`` の工学パラメータ計算）を移植した版。
 HDF5 I/O・HTML レポート生成は含まない（それぞれ別レイヤ shared.hdf5_io / reports が担当）。
 
-P_flow は規約セーフティ層 :mod:`axicavity_fem.physics_core.power_flow` のプリミティブ
-（``edge_line_integral_3point`` / ``tm0_p_flow_coefficient``）を用いて
-**z=z_min 断面のラインインテグラル**として計算する。
+P_flow は規約セーフティ層 :mod:`axicavity_fem.physics_core.power_flow` の係数
+（``tm0_p_flow_coefficient``）を用いて、**セル全体で平均した断面の電力** P_flow = (1/L)∫_V S_z dV
+（:func:`tm0_p_flow_volume`）として計算する。無損失の周期構造では断面の電力は z によらないので z_min 断面の
+ラインインテグラル（:func:`tm0_p_flow_zmin`、3.0.1 まで）と同じ量だが、周期面が壁の鋭い先端を通ると
+線積分は先端の特異点のそばの ∂ψ/∂z を使い、v_g・α が −15〜−30% ずれ h^0.5 でしか縮まなかった。
+体積平均は L dω/dθ と一致する（3.0.2）。
 
 誘電体
 ------
@@ -14,7 +17,7 @@ P_flow は規約セーフティ層 :mod:`axicavity_fem.physics_core.power_flow` 
 
 - 蓄積エネルギー: ``U = π μ₀ Re(u^H M u) / 2``（H ベースなので ε_r によらない）
 - 壁損失 ``P_loss``: 壁の H と表面インピーダンス（ε_r によらない）
-- ``P_flow``: 断面の各要素の寄与を ε_r で割る（``tm0_p_flow_zmin``）
+- ``P_flow``: 各要素の寄与を ε_r で割る（``tm0_p_flow_volume``。E_r ∝ 1/ε_r）
 - 軸上 ``E_z``（``field_recon`` 経由）: ``E_z = -j/(ω ε₀ ε_r) · (H_φ/r + ∂H_φ/∂r)``。
   規格化と電圧の積分に使う。軸を横切る界面では E_z が跳ぶ（D_z が連続）。
   3.0.0 までは ε_r を渡していなかった（軸に誘電体があると V_eff・R/Q と、規格化を通して
@@ -182,6 +185,89 @@ def tm0_p_flow_zmin(eigenvector, nodes, elements, element_order, omega,
         p_flow_total += edge_line_integral_3point(integrand, L_edge) / eps_r
 
     return tm0_p_flow_coefficient(omega, eps0) * p_flow_total
+
+
+def _ref_shape_functions(element_order):
+    """7 点則の積分点での参照要素の形状関数 G (7, k) と参照座標 (ξ, η) = (L2, L3) での微分 dG (7, k, 2)."""
+    pts = integration_points_triangle[7]
+    lp, weights = np.asarray(pts["coords"]), np.asarray(pts["weights"])
+    l1, l2, l3 = lp[:, 0], lp[:, 1], lp[:, 2]
+    if element_order == 2:
+        G = np.column_stack([(2 * l1 - 1) * l1, (2 * l2 - 1) * l2, (2 * l3 - 1) * l3,
+                             4 * l1 * l2, 4 * l2 * l3, 4 * l3 * l1])
+        dG = np.zeros((len(weights), 6, 2))
+        dG[:, 0, 0] = dG[:, 0, 1] = -(4 * l1 - 1)
+        dG[:, 1, 0] = 4 * l2 - 1
+        dG[:, 2, 1] = 4 * l3 - 1
+        dG[:, 3, 0], dG[:, 3, 1] = 4 * (l1 - l2), -4 * l2
+        dG[:, 4, 0], dG[:, 4, 1] = 4 * l3, 4 * l2
+        dG[:, 5, 0], dG[:, 5, 1] = -4 * l3, 4 * (l1 - l3)
+    else:
+        G = lp.copy()
+        dG = np.tile(np.array([[-1.0, -1.0], [1.0, 0.0], [0.0, 1.0]]), (len(weights), 1, 1))
+    return G, dG, weights
+
+
+def p_flow_volume_quadrature(nodes, elements, element_order, eps_r_per_element=None):
+    """:func:`tm0_p_flow_volume` の幾何の前計算（モード・位相によらない）.
+
+    Returns:
+        ``(G, dG_dz, weight)``。G (7, k)、dG_dz (7, E, k) = ∂G/∂z、weight (7, E) = r·|J|·w/2/ε_r（2 次はアイソパラメトリック）。
+    """
+    nodes = np.asarray(nodes, dtype=float)
+    elements = np.asarray(elements)
+    k = 6 if element_order == 2 else 3
+    P = nodes[elements[:, :k]]                                   # (E, k, 2) = [z, r]
+    G, dG, weights = _ref_shape_functions(element_order)
+    inv_eps = (np.ones(len(elements)) if eps_r_per_element is None
+               else 1.0 / np.asarray(eps_r_per_element, dtype=float))
+    dG_dz = np.empty((len(weights), len(elements), k))
+    weight = np.empty((len(weights), len(elements)))
+    for p in range(len(weights)):
+        J = np.einsum("eki,kj->eij", P, dG[p])                  # J[e, (z, r), (ξ, η)]
+        det = J[:, 0, 0] * J[:, 1, 1] - J[:, 0, 1] * J[:, 1, 0]
+        # ∂/∂z = (∂r/∂η · ∂/∂ξ − ∂r/∂ξ · ∂/∂η) / det
+        dG_dz[p] = (J[:, 1, 1][:, None] * dG[p][None, :, 0] - J[:, 1, 0][:, None] * dG[p][None, :, 1]) / det[:, None]
+        r = P[:, :, 1] @ G[p]
+        weight[p] = r * np.abs(det) * 0.5 * weights[p] * inv_eps
+    return G, dG_dz, weight
+
+
+def tm0_p_flow_volume(eigenvector, nodes, elements, element_order, omega,
+                      eps0: float = EPS0, eps_r_per_element=None, quadrature=None) -> float:
+    """TM0 進行波の P_flow をセル全体の平均 (1/L)∫_V S_z dV で計算する（3.0.2）.
+
+    公式（S_z は physics_core/power_flow.py と同じ）::
+
+        P_flow = (1/L) ∫∫ S_z 2πr dr dz = −π/(ω ε₀ L) · Σ_e (1/ε_r) ∫_e Im[(∂ψ/∂z) ψ*] r dA   (ψ = H_phi)
+
+    無損失の周期構造では断面の電力は z によらないので、どの断面のラインインテグラルとも同じ量。離散化しても
+    v_g = P_flow·L/U は分散関係の微分 L dω/dθ と一致する（z_min のラインインテグラルは h = 2.5 mm の一様な
+    導波管でも +0.1〜0.5%、周期面が壁の先端を通ると −15〜−30% ずれた）。
+
+    Args:
+        eigenvector: H_phi 節点値の複素配列 (N,)。
+        nodes, elements, element_order: メッシュ。
+        omega: 角周波数 [rad/s]。
+        eps0: 真空誘電率 [F/m]。
+        eps_r_per_element: (Ne,) 要素ごと比誘電率。``None`` で真空。``quadrature`` を渡すときは使わない。
+        quadrature: :func:`p_flow_volume_quadrature` の戻り値（モードごとに作り直さないため）。
+
+    Returns:
+        P_flow [W]。
+    """
+    elements = np.asarray(elements)
+    if quadrature is None:
+        quadrature = p_flow_volume_quadrature(nodes, elements, element_order, eps_r_per_element)
+    G, dG_dz, weight = quadrature
+    u = np.asarray(eigenvector)[elements[:, :G.shape[1]]]       # (E, k)
+    total = 0.0
+    for p in range(len(G)):
+        psi = u @ G[p]
+        dpsi_dz = np.einsum("ek,ek->e", u, dG_dz[p])
+        total += float(np.sum(np.imag(dpsi_dz * np.conj(psi)) * weight[p]))
+    length = float(np.ptp(np.asarray(nodes)[:, 0]))
+    return tm0_p_flow_coefficient(omega, eps0) * total / length
 
 
 # ---------------------------------------------------------------------------
@@ -361,7 +447,8 @@ class TM0Parameters:
 def _process_one_phase(recon, nodes, elements, element_order, frequencies,
                        eigenvectors, M_global, pec_edges, *, analysis_type,
                        conductivity, beta, phase_deg, cell_length, z_scan,
-                       eps_r_per_element=None, tan_delta_per_element=None):
+                       eps_r_per_element=None, tan_delta_per_element=None,
+                       flow_quadrature=None):
     dz = z_scan[1] - z_scan[0]
     is_traveling = analysis_type == "traveling"
     n_modes = len(frequencies)
@@ -425,9 +512,8 @@ def _process_one_phase(recon, nodes, elements, element_order, frequencies,
             q_wall=q_wall, q_diel=q_diel, p_diel=p_diel)
 
         if is_traveling:
-            p_flow = tm0_p_flow_zmin(u_norm, nodes, elements,
-                                     element_order, omega,
-                                     eps_r_per_element=eps_r_per_element)
+            p_flow = tm0_p_flow_volume(u_norm, nodes, elements, element_order, omega,
+                                       quadrature=flow_quadrature)
             mode.p_flow = p_flow
             mode.v_group_c = ((p_flow * cell_length / U) / C0
                               if U > 0 else 0.0)
@@ -484,6 +570,9 @@ def compute_tm0_parameters(result, classification: BoundaryClassification,
     z_scan = np.linspace(z_min, z_max, n_scan)
 
     pec_edges = _collect_pec_edges(elements, classification.pec_nodes, order, getattr(result, "physical_edges", None))
+    if not pec_edges:
+        warnings.warn("[TM0] PEC の壁が無いので壁損失は 0 で、Q・Q_wall・α は 0 と表示されます（壁のラベルを確かめてください）。",
+                      UserWarning, stacklevel=2)
 
     recon = TM0FieldReconstructor(nodes, elements, order, result.analysis_type,
                                   eps_r_per_element=eps_r_per_element)
@@ -494,9 +583,11 @@ def compute_tm0_parameters(result, classification: BoundaryClassification,
 
     if result.analysis_type == "standing":
         phases = {0.0: (result.frequencies, result.eigenvectors)}
+        flow_quadrature = None
     else:
         phases = {ph: (d["frequencies"], d["eigenvectors"])
                   for ph, d in result.phase_results.items()}
+        flow_quadrature = p_flow_volume_quadrature(nodes, elements, order, eps_r_per_element)
 
     for phase_deg, (freqs, eigvecs) in phases.items():
         params, normalized = _process_one_phase(
@@ -505,7 +596,8 @@ def compute_tm0_parameters(result, classification: BoundaryClassification,
             conductivity=conductivity, beta=beta, phase_deg=phase_deg,
             cell_length=cell_length, z_scan=z_scan,
             eps_r_per_element=eps_r_per_element,
-            tan_delta_per_element=tan_delta_per_element)
+            tan_delta_per_element=tan_delta_per_element,
+            flow_quadrature=flow_quadrature)
         out.per_phase[phase_deg] = params
         out.normalized_eigenvectors[phase_deg] = normalized
 
