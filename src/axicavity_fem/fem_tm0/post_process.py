@@ -50,7 +50,7 @@ from ..physics_core.power_flow import (
     edge_line_integral_3point,
     tm0_p_flow_coefficient,
 )
-from ..shared.boundary_groups import PEC, BoundaryClassification, canonical_bc_name
+from ..shared.boundary_groups import PEC, BoundaryClassification, canonical_bc_name, periodic_plane_edges
 from ..shared.constants import C0, EPS0, MU0
 from ..shared.element_functions import (
     calculate_quadratic_nodal_shape_functions,
@@ -58,6 +58,7 @@ from ..shared.element_functions import (
     grad_quadratic_nodal_shape_functions,
 )
 from ..shared.quadrature import integration_points_triangle
+from .boundary import periodic_plane_tolerance
 from .field_recon import TM0FieldReconstructor
 
 # np.trapz は NumPy 2.0 で np.trapezoid に改名され、2.4 で削除された（依存は numpy>=1.24）
@@ -304,6 +305,21 @@ def _collect_pec_edges(elements, pec_nodes, element_order, physical_edges=None):
                     UserWarning, stacklevel=2)
             edges = outer
     return sorted(set(tuple(sorted(e)) for e in edges))
+
+
+def _drop_periodic_plane_edges(pec_edges, nodes, elements):
+    """進行波: 周期面の辺（両方の端面にある範囲）は周期条件でつながり壁ではないので、PEC のラベルがあっても壁損失から外す.
+
+    4.0.0 までは数えていた（S バンドの 1 セルの端面のビームの穴を PEC にすると P_loss +1.5%）。片方の端面だけの壁は残す。
+    """
+    if not pec_edges:
+        return pec_edges
+    corners = np.asarray(elements)[:, :3]
+    all_edges = np.concatenate([corners[:, [0, 1]], corners[:, [1, 2]], corners[:, [2, 0]]])
+    periodic = periodic_plane_edges(nodes, all_edges, periodic_plane_tolerance(nodes))
+    if not periodic:
+        return pec_edges
+    return [e for e in pec_edges if (min(int(e[0]), int(e[1])), max(int(e[0]), int(e[1]))) not in periodic]
 
 
 def _wall_loss_integral(pec_edges, nodes, u_abs, element_order) -> float:
@@ -570,6 +586,8 @@ def compute_tm0_parameters(result, classification: BoundaryClassification,
     z_scan = np.linspace(z_min, z_max, n_scan)
 
     pec_edges = _collect_pec_edges(elements, classification.pec_nodes, order, getattr(result, "physical_edges", None))
+    if result.analysis_type != "standing":
+        pec_edges = _drop_periodic_plane_edges(pec_edges, nodes, elements)
     if not pec_edges:
         warnings.warn("[TM0] PEC の壁が無いので壁損失は 0 で、Q・Q_wall・α は 0 と表示されます（壁のラベルを確かめてください）。",
                       UserWarning, stacklevel=2)

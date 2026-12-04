@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from ..physics_core.power_flow import edge_line_integral_3point
+from ..shared.boundary_groups import periodic_plane_edges
 from ..shared.constants import C0, EPS0, MU0
 from ..shared.element_functions import (
     calculate_area_coordinates,
@@ -73,6 +74,25 @@ def get_pec_edges(simplices, edge_index_map, pec_loss_edge_indices):
             key = tuple(sorted((n1, n2)))
             if key in edge_index_map and edge_index_map[key] in pec_set:
                 out.append((elem_idx, i))
+    return out
+
+
+def drop_periodic_plane_edges(pec_edges, simplices, vertices, edge_index_map):
+    """進行波: 周期面の辺（両方の端面にある範囲）は周期条件でつながり壁ではないので、PEC のラベルがあっても壁損失から外す.
+
+    4.0.0 までは数えていた（S バンドの 1 セルの端面のビームの穴を PEC にすると n = 1 の P_loss +1.0%）。片方の端面だけの壁は残す。
+    """
+    if not pec_edges:
+        return pec_edges
+    periodic = periodic_plane_edges(vertices, list(edge_index_map.keys()), periodic_tolerance(vertices, edge_index_map))
+    if not periodic:
+        return pec_edges
+    out = []
+    for elem_idx, i in pec_edges:
+        corner = simplices[elem_idx][:3]
+        a, b = int(corner[i]), int(corner[(i + 1) % 3])
+        if (min(a, b), max(a, b)) not in periodic:
+            out.append((elem_idx, i))
     return out
 
 
@@ -370,6 +390,8 @@ def compute_hom_parameters(result, conductivity: float = 5.8e7,
     cell_length = float(np.max(vertices[:, 0]) - np.min(vertices[:, 0]))
     pec_edges = get_pec_edges(simplices, edge_index_map,
                               result.pec_loss_edge_indices)
+    if result.analysis_type != "standing":
+        pec_edges = drop_periodic_plane_edges(pec_edges, simplices, vertices, edge_index_map)
     if not pec_edges:
         warnings.warn(f"[HOM] n = {n}: PEC の壁が無いので壁損失は 0 で、Q・Q_wall・α は 0 と表示されます（壁のラベルを確かめてください）。",
                       UserWarning, stacklevel=2)

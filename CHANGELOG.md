@@ -3,6 +3,23 @@
 All notable changes to this project are documented here.
 Versions follow [semantic versioning](https://semver.org/).
 
+## [4.0.1] — 2026-12-04 — traveling waves: PEC on the periodic planes is not a wall
+
+**Re-run `post`** on traveling-wave results (TM0 and HOM) whose end planes z_min / z_max were labeled `PEC`. The
+eigenmodes and frequencies do not change.
+
+### Fixed (solver core)
+
+- **Traveling waves: PEC on the periodic planes is no longer counted in the wall loss.** The solver joins the parts of
+  z_min and z_max that cover the same r range with the periodic condition, so they are not walls even when labeled `PEC`,
+  but `post` added them to P_loss. Labeling the beam-aperture end planes of the S-band sample cell `PEC` gave P_loss
+  +1.5% (TM0) and +1.0% (HOM n = 1) and Q lower by the same amount; end planes cut through a wider part of a cell gave
+  more. A wall on one end plane only (outside the r range of the other end plane, allowed for TM0) is a real wall and is
+  still counted. Standing waves are unchanged (their end planes are walls). The S-band cells in `samples/`
+  (`s-band_*.gmshproj`) label their end planes `PEC`, so traveling-wave results of these samples change.
+- The check before a run now says that `PEC` end planes of a traveling cell are not counted as walls or in the wall loss
+  (it said they were counted in the wall loss).
+
 ## [4.0.0] — 2026-12-04 — modeling with the EMRM-CAD sketcher; the GUI as a Windows application
 
 **The solver core and the command line are those of 3.0.2**: the same mesh gives the same numbers, and results of 3.0.2

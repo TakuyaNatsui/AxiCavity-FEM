@@ -30,7 +30,8 @@ tools, geometric constraints and dimensions as a full CAD, and unit-aware parame
 `L = c / f / 3`) that drive dimensions and material values. A model is a single file (`name.axicav`); version 3
 projects, version 2 geometries and Superfish `.af` files are imported. The GUI comes as a **Windows executable**
 (it contains the EMRM-CAD components, whose source is not published); this repository holds the solver core and
-the command line, which are the same as in version 3.0.2 and give the same numbers.
+the command line, which are those of version 3.0.2 and give the same numbers, except that since 4.0.1 PEC on the
+periodic end planes of a traveling-wave cell is not counted in the wall loss.
 TM0 `R_over_Q` excludes the transit-time factor since 3.0.2 (the old value is `R_over_Q_eff`; see the
 [changelog](CHANGELOG.md)).
 
@@ -98,7 +99,7 @@ TM0 `R_over_Q` excludes the transit-time factor since 3.0.2 (the old value is `R
 
 ### Windows: the application (no Python needed)
 
-Download `AxiCavity-FEM-4.0.0-win64.zip` from
+Download `AxiCavity-FEM-4.0.1-win64.zip` from
 [Releases](https://github.com/TakuyaNatsui/AxiCavity-FEM/releases), unzip it anywhere, and run
 `AxiCavity-FEM.exe`. Keep the whole folder together. The executable is not code-signed, so Windows
 SmartScreen may ask once ("More info" → "Run anyway"). It includes the GUI, Intel MKL PARDISO for large
@@ -230,7 +231,7 @@ orders of magnitude more accurate than 1st-order elements at the same mesh size.
 ## Earlier versions
 
 Version 4 replaces the modeling of version 3 with the EMRM-CAD sketcher; the solver core and the command line are those
-of 3.0.2. Version 3 replaced the wxPython interface of version 2.3.0 with a new GUI.
+of 3.0.2 (4.0.1 corrected the wall loss of traveling waves with PEC end planes). Version 3 replaced the wxPython interface of version 2.3.0 with a new GUI.
 The solver core (`shared`, `physics_core`, `fem_tm0`, `fem_hom`, `reports`, `cli`) is carried over
 from 2.3.0, so for the same mesh the frequencies, the eigenmodes and the standing-wave TM0 results agree
 with 2.3.0 to the last digit with SciPy 1.16. (With SciPy 1.18 ARPACK's start vector is random, so runs
@@ -261,7 +262,7 @@ If this code contributes to published work, please cite it:
 @software{AxiCavityFEM,
   author  = {Natsui, Takuya},
   title   = {{AxiCavity-FEM}: a 2-D axisymmetric finite-element solver for RF cavity resonant modes},
-  version = {4.0.0},
+  version = {4.0.1},
   year    = {2026},
   url     = {https://github.com/TakuyaNatsui/AxiCavity-FEM}
 }

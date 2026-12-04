@@ -98,6 +98,40 @@ def axis_tolerance(nodes: np.ndarray) -> float:
     return mesh_tolerance(nodes, 1e-6)
 
 
+def periodic_plane_edges(nodes: np.ndarray, edges, tol: float) -> set[tuple[int, int]]:
+    """進行波の周期面の辺を ``(小さい節点番号, 大きい節点番号)`` の集合で返す（4.0.1）.
+
+    z_min の端面の辺と z_max の端面の辺のうち、反対の端面に同じ r の範囲の辺があるもの。ソルバはここを周期条件で
+    つなぐので壁ではない（PEC のラベルがあっても。4.0.0 までは壁損失に入っていた）。片方の端面にしか無い辺
+    （反対の端面の範囲の外の壁）は含めない。
+
+    Args:
+        nodes: 節点座標 (N, 2)。各行は ``[z, r]``。
+        edges: 辺の両端の節点番号の組の並び（要素の辺。2 次要素の中点は含めない）。
+        tol: 周期面と r の一致の許容 [m]。
+    """
+    nodes = np.asarray(nodes, dtype=float)
+    z, r = nodes[:, 0], nodes[:, 1]
+    z_lo, z_hi = float(np.min(z)), float(np.max(z))
+    sides: tuple[dict, dict] = ({}, {})
+    for a, b in edges:
+        a, b = int(a), int(b)
+        for side, z_end in enumerate((z_lo, z_hi)):
+            if abs(z[a] - z_end) < tol and abs(z[b] - z_end) < tol:
+                sides[side][(min(a, b), max(a, b))] = tuple(sorted((float(r[a]), float(r[b]))))
+    if not sides[0] or not sides[1]:
+        return set()
+    from scipy.spatial import cKDTree
+
+    out: set[tuple[int, int]] = set()
+    for mine, other in ((sides[0], sides[1]), (sides[1], sides[0])):
+        keys = list(mine)
+        tree = cKDTree(np.array(list(other.values())))
+        dist, _ = tree.query(np.array([mine[k] for k in keys]), k=1, p=np.inf)
+        out.update(k for k, d in zip(keys, dist) if d < tol)
+    return out
+
+
 def find_axis_nodes(nodes: np.ndarray, r_threshold: float | None = None) -> np.ndarray:
     """対称軸 r=0 上の節点インデックスを返す.
 

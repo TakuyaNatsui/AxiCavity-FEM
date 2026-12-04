@@ -9,7 +9,7 @@ Version 4 is the release in which **modeling (drawing, constraints, dimensions a
 You draw the shape with the same operations as in the CAD, fix it with constraints and dimensions, and write dimensions and material
 values as expressions of unit-aware parameters.
 The solver core (eigenvalue analysis, post-processing, report) and the command line (`axicavity-fem`) are the same as in version 3.0.2,
-so the same shape gives the same numbers (the history of calculation fixes is in Chapter 13).
+so the same shape gives the same numbers (4.0.1 stopped counting PEC on the periodic planes of traveling waves in the wall loss; the history of calculation fixes is in Chapter 13).
 
 - The GUI is distributed as the Windows version (EXE; no Python needed, Chapter 1). What you can install with pip is the solver and the command line (Chapter 10).
 - A model is saved in a single file `name.axicav` (Chapter 6).
@@ -239,8 +239,8 @@ For how to draw it, see Tutorials 1 and 2 and Chapter 7.
    ![Sketch of the S-band cell](docs/images/v4_tut3_sketch_en.png)
 
 3. **"Physics"**: The two end faces (the lines at z = 0 and z = L) are set to `E-short` (blue). To set this yourself, click one line, hold Ctrl and click
-   the other to select both, and click "Boundary Condition" > "E-short". In a traveling-wave analysis, end faces left as PEC would be counted in the wall loss, so
-   "Check" gives a warning.
+   the other to select both, and click "Boundary Condition" > "E-short". In a traveling-wave analysis the end faces are joined as a periodic boundary, so even
+   if left as PEC they are counted neither as walls nor in the wall loss ("Check" tells you so; up to 4.0.0 they were counted in the wall loss).
 
    ![The two end faces (E-short) selected](docs/images/v4_tut3_physics_en.png)
 
@@ -1324,7 +1324,7 @@ and 1e-6 to 1e-7 for many modes, and the convergence order is ≈ 4 (O(h⁴)) as
 - With first-order elements, the HOM fields on and near the axis are not reliable. H_r on the axis is obtained from H_θ, but with first-order elements H_θ is constant within an element, so it does not converge when the mesh is refined (typically 16%, up to 34% at 1 mm; worse than 3.0.0 for TE modes, better for TM modes). H_z and H_r right next to the axis can be several times the maximum H, and 40% remains even at r = 1 mm with a 1 mm mesh. Use second-order elements (the default) when looking at fields near the axis.
 - With second-order elements, within elements touching the axis, H_z (n ≥ 1) and H_r (n ≥ 2) up to half the element size from the axis are replaced by values scaled down by regularity (H_z ∝ rⁿ, H_r ∝ rⁿ⁻¹) (3.0.2). In a waveguide cell with a 2 mm mesh, H_z is within 0.2% of the maximum H up to r = 0.2 mm and within 1.8% everywhere, and H_r for n ≥ 2 is within 0.6% (3.0.1 gave 30-40% of the maximum H for n ≥ 2). H_r for n = 1 joins the value on the axis (−H_θ) and the value at half the element size with r², and is within 2% of the maximum H as a complex number (3.0.1: 2.9%).
 - `E_abs` and `H_abs` in exports are the square root of the sum of squares of the real parts of the components in the φ = 0 cross-section, not the physical |E|, |H|. For n ≥ 1 they mix components at different φ (at the maximum of TE111, √2 times the |E|, |H| of the 3D view), so for traveling waves they also change with the time phase. Read peak values from the 3D view or from the maxima of the components.
-- A traveling wave cannot have a wall on only part of an end face. The periodic condition takes priority, so that wall is not included in the calculation. The check before analysis gives a notice, but cannot detect it when the wall and the opening have the same label. Give the wall a thickness, or cut the cell so that walls do not lie on the end faces.
+- A traveling wave cannot have a wall on only part of an end face. The periodic condition takes priority, so that wall is not included in the calculation (nor in the wall loss; 4.0.1). The check before analysis gives a notice, but cannot detect it when the wall and the opening have the same label. Give the wall a thickness, or cut the cell so that walls do not lie on the end faces.
 - For HOM traveling waves, the z_min and z_max end faces must cover the same r range (a cell with a wall on only one end face is stopped by the check). For TM0, the overlapping range is split at the same r positions, and if all unpaired parts are walls, the frequency, Q, v_g and α are correct (otherwise a warning is given; v_g and α were off by 1-4% up to 3.0.1).
 - TM0 cannot represent PEC lines inside a region (H_φ passes through the line, so the frequency is the same as without the line). HOM with n = 0 treats them as walls.
 - HOM discards zero-frequency spurious modes (gradient fields of the E-field formulation) as those with k² smaller than 10⁻⁶ times the automatic shift (f < 10⁻³·c/(2 r_max)). Up to 3.0.1 it also discarded real modes below c/(20 r_max) (c/(2√1000 r_max) for traveling waves). When the predicted frequency is much lower than the lowest mode, the region near the shift fills with spurious modes, so HOM also searches above half the shift (in k²) and returns the modes closest to the predicted frequency.
@@ -1335,6 +1335,16 @@ and 1e-6 to 1e-7 for many modes, and the convergence order is ≈ 4 (O(h⁴)) as
 - For an extremely elongated mesh made externally, points on the axis may not be found and E_z may be counted as 0. This does not happen with meshes made in the GUI.
 - Phases in one run are rounded to 10⁻⁶° (phases closer than that become one).
 - At phase θ = 0° and 180°, P_flow is of the size of rounding errors, so v_g is almost 0 and α has no meaning (the value is rounding error and can be around 10¹⁵ /m). For a backward wave (v_g < 0), α is negative by the definition α = P_loss/(2 P_flow L).
+
+### Post-processing fix (version 4.0.1)
+
+PEC on the end faces (z_min, z_max) of a traveling wave is no longer counted in the wall loss. The parts on both end faces are joined as a periodic boundary and are not walls (the solver already did not treat them as walls). A wall on one end face only (TM0) is still counted. Frequencies and eigenmodes do not change.
+
+| Target | Values that change | Error up to 4.0.0 | Example of the error |
+|---|---|---|---|
+| Traveling waves (TM0, HOM) with PEC on the end faces | P_loss, Q, Q_wall, α, Z | Edges of PEC on the periodic planes were added to the wall loss | With the end faces (beam aperture) of the S-band 1-cell sample set to PEC, P_loss was +1.5% for TM0 and +1.0% for HOM n = 1 (Q lower by as much). End faces cut through a wider part of the cell gave more |
+
+For earlier results of traveling waves with PEC on the end faces, re-run post (export fields at a target wall loss again after post). Results with E-short, M-short or None end faces do not change.
 
 ### Calculation fixes (version 3.0.2)
 

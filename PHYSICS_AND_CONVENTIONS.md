@@ -460,6 +460,10 @@ HOM のラインインテグラルは周期面が刃型の先端を通っても�
 >
 > **実装上の注意**: `shared/mesh_loader.py` の `compute_hom_boundary` は `boundary_edge_indices`（FEM 行列用、E-short を含む）と
 > `pec_loss_edge_indices`（P_loss 用、E-short を除く）を別々に作る。`fem_hom/post_process.py` の壁損失は `pec_loss_edge_indices` を使う。
+>
+> **進行波の周期面**: z_min と z_max の端面のうち、両方の端面に同じ r の範囲の辺がある部分は周期条件でつながり壁ではないので、
+> PEC のラベルがあっても壁損失に数えない（TM0・HOM。`shared/boundary_groups.py` の `periodic_plane_edges`。4.0.1。
+> 4.0.0 までは数えていた）。片方の端面にしか無い壁（TM0）は数える。定在波の端面は壁なので数える。
 
 ---
 

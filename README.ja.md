@@ -26,7 +26,7 @@ AxiCavity-FEM は回転体の (z, r) 半平面でヘルムホルツ方程式を�
 幾何拘束・寸法と、寸法や材料の値を動かす単位つきのパラメータ（`f = 2856 MHz`、`L = c / f / 3`）。モデルは 1 つのファイル
 （`名前.axicav`）で、バージョン 3 のプロジェクト・バージョン 2 の形状・Superfish の `.af` を取り込めます。GUI は **Windows 版**
 で配布します（ソースを公開していない EMRM-CAD の部品を含むため）。このリポジトリは計算コアとコマンドラインで、バージョン 3.0.2 と
-同じもの（同じ形なら同じ数値）です。TM0 の `R_over_Q` は 3.0.2 から走行時間因子を含みません（以前の値は `R_over_Q_eff`。
+同じもの（同じ形なら同じ数値。ただし 4.0.1 から、進行波の周期面の PEC は壁損失に数えません）です。TM0 の `R_over_Q` は 3.0.2 から走行時間因子を含みません（以前の値は `R_over_Q_eff`。
 [CHANGELOG](CHANGELOG.md)）。
 
 ---
@@ -88,7 +88,7 @@ AxiCavity-FEM は回転体の (z, r) 半平面でヘルムホルツ方程式を�
 
 ### Windows 版（Python 不要）
 
-[Releases](https://github.com/TakuyaNatsui/AxiCavity-FEM/releases) から `AxiCavity-FEM-4.0.0-win64.zip` を取得して
+[Releases](https://github.com/TakuyaNatsui/AxiCavity-FEM/releases) から `AxiCavity-FEM-4.0.1-win64.zip` を取得して
 好きな場所に展開し、`AxiCavity-FEM.exe` を起動します。フォルダの中身はまとめて使ってください。コード署名をしていないので、
 初回に Windows の SmartScreen が出ることがあります（「詳細情報」→「実行」）。GUI・大きなメッシュ用の Intel MKL PARDISO・
 3D 表示を含み、メッシュは同梱のメッシャ（gmsh）が作ります。同じ EXE でコマンドライン（`AxiCavity-FEM.exe solve …`）と
@@ -211,7 +211,7 @@ axicavity-fem solve --type tm0 -m sband.msh --num-modes 4 --target-freq 2.856 -o
 
 ## 以前のバージョン
 
-バージョン 4 は、バージョン 3 のモデリングを EMRM-CAD のスケッチに入れ替えたもので、計算コアとコマンドラインは 3.0.2 と同じです。
+バージョン 4 は、バージョン 3 のモデリングを EMRM-CAD のスケッチに入れ替えたもので、計算コアとコマンドラインは 3.0.2 と同じです（4.0.1 で、端面が PEC の進行波の壁損失を直しました）。
 バージョン 3 は、バージョン 2.3.0 の wxPython の GUI を新しい GUI に置き換えたものです。計算コア
 （`shared`・`physics_core`・`fem_tm0`・`fem_hom`・`reports`・`cli`）は 2.3.0 を引き継いでいて、同じメッシュなら周波数・固有モードと
 定在波 TM0 の結果は SciPy 1.16 で 2.3.0 と最後の桁まで同じです（SciPy 1.18 では ARPACK の初期ベクトルが乱数なので、実行ごとに 10⁻⁸ 程度以下の差があり、
@@ -235,7 +235,7 @@ c/(20 r_max) より低い HOM のモード、約 3 µm より細かいメッシ�
 @software{AxiCavityFEM,
   author  = {Natsui, Takuya},
   title   = {{AxiCavity-FEM}: a 2-D axisymmetric finite-element solver for RF cavity resonant modes},
-  version = {4.0.0},
+  version = {4.0.1},
   year    = {2026},
   url     = {https://github.com/TakuyaNatsui/AxiCavity-FEM}
 }

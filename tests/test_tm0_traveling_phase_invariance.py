@@ -248,10 +248,11 @@ def test_v_acc_is_the_infinite_beta_limit_of_v_eff(waveguide):
 # 値の照合: 定在波ソルバ（空間高調波を含む周期構造）
 # ---------------------------------------------------------------------------
 def _with_end_bc(mesh, name):
+    """端面を ``name`` に（端面の PEC は外す。進行波は周期面の PEC を壁損失に数えないので、4.0.1 から手本もそろえる）."""
     z = mesh.nodes[:, 0]
     ends = np.where((np.abs(z - z.min()) < 1e-9) | (np.abs(z - z.max()) < 1e-9))[0]
     return MeshData(nodes=mesh.nodes, elements=mesh.elements, element_order=mesh.element_order,
-                    physical_groups={"PEC": mesh.physical_groups["PEC"], name: ends})
+                    physical_groups={"PEC": _without_port_pec(mesh).physical_groups["PEC"], name: ends})
 
 
 @pytest.mark.parametrize("theta, end_bc", [(0.0, "E-short"), (180.0, "M-short")])
