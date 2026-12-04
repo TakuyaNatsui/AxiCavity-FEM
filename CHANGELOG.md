@@ -3,6 +3,32 @@
 All notable changes to this project are documented here.
 Versions follow [semantic versioning](https://semver.org/).
 
+## [4.0.0] — 2026-12-04 — modeling with the EMRM-CAD sketcher; the GUI as a Windows application
+
+**The solver core and the command line are those of 3.0.2**: the same mesh gives the same numbers, and results of 3.0.2
+need no action. Only the version string changed (`axicavity_fem.__version__`, the mesher and the version recorded in
+HDF5 results are now 4.0.0).
+
+### Changed
+
+- **Modeling**: the sketch, constraints, dimensions and parameters of the GUI are now those of the 3D CAD EMRM-CAD —
+  the same drawing tools, 13 kinds of geometric constraints, driving dimensions, a numeric input box (HUD), and
+  **unit-aware parameters** (`f = 2856 MHz`, `c = 299792458 m/s`, `L = c / f / 3`; trigonometry in degrees) that can
+  also be written in the mesh size, ε_r, μ_r, tanδ, the predicted frequency and the wall conductivity.
+- **Models** are single files `name.axicav` (with `name.axicav.data/` for meshes and results, as before). Version 3
+  projects (`.axiproj`), version 2 geometries (`.gmshproj`) and Superfish `.af` files are imported into a new model,
+  with their constraints, dimensions and expressions; `.mcad` (EMRM-CAD) is a new export.
+- **Distribution**: the GUI and the batch runner contain the EMRM-CAD components, whose source is not published, and
+  are distributed only as the **Windows application** (`AxiCavity-FEM.exe`, also `AxiCavity-FEM.exe run …`).
+  The pip package is the solver and the command line (`axicavity-fem`); the extras `gui` and `viz3d` and the
+  commands `axicavity-fem-gui` and `axicavity-fem-run` are no longer in it. The GUI source of version 3 remains at
+  tag `v3.0.2`.
+
+### Added
+
+- The user manual in English (`USER_MANUAL_en.md`), and both manuals as HTML opened from "?" > "Manual".
+- Three example models for the tutorials (pillbox, dielectric-loaded cavity, S-band traveling-wave cell).
+
 ## [3.0.2] — 2026-11-28 — HOM wall loss of thin conductors, TM0 group velocity, low HOM modes and the R/Q definition
 
 **Solve again** HOM results that should contain modes below c/(20 r_max) (c/(2√1000 r_max) for traveling waves) or

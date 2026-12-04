@@ -26,6 +26,13 @@ htmlcov/
 *_report/
 # プロジェクトのデータフォルダ（メッシュ・結果の履歴）
 *.axiproj.data/
+# v4 のモデルのデータフォルダ・上書きの控え・開いている印
+*.axicav.data/
+*.axicav.bak
+*.axicav.lock
+# tools/build_manual.py が作る HTML のマニュアル（作り直せる）
+/docs/manual/
+/docs/manual_en/
 # GUI / CLI が実行したコマンドの記録
 command.log
 

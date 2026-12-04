@@ -1,5 +1,5 @@
 # 計算コアの SHA-256（改行は LF に正規化）。tests/test_core_identical.py --update で作り直す
-acd1d6295f2bac1d92ea401332bd06abb8619e2723ae493a4d508a74fffcd51c  __init__.py
+e6d558c8d83a16d729414b8519ce2b3c35b94ccc2233e19ac220e3119b6899b4  __init__.py
 730939c1521c0a6abebaca7891ca8e5707bd45d5288a5c0387c0482e8bb199b2  cli/__init__.py
 57d5744822e30c8fcb0cbc64574c49a5f26c3274f4125f654fe4cd5b3965caa5  cli/__main__.py
 e977814c262f98ccdc6f831f956e926e87382a029b12dc760f51c2afb41a3ba9  cli/cmd_export.py

@@ -18,7 +18,6 @@ SAMPLES = ROOT / "samples"
 def sample_mesh(tmp_path_factory):
     """``sample_mesh(name, order=2)`` → ``samples/<name>.gmshproj`` から作った ``.msh`` のパス（材料 JSON も隣に書く）."""
     pytest.importorskip("gmsh")
-    from axicavity_fem.gui.jobs.pipeline import write_materials_json
     from axicavity_fem.shared.gmsh_export_occ import export_msh_multi_region
     from axicavity_fem.shared.multi_region_model import MultiRegionGeometry
 
@@ -36,6 +35,22 @@ def sample_mesh(tmp_path_factory):
         return made[key]
 
     return make
+
+
+def write_materials_json(geom, msh_path) -> Path:
+    """材料のサイドカー ``<mesh>.materials.json``（``axicavity-fem solve`` が自動で読む）. GUI の ``gui/jobs/pipeline.py`` の
+    ``write_materials_json`` と同じ中身を計算コアだけで書く（公開ツリーには GUI が無い。V4-7d。同じになることは
+    ``tests/test_public_tree.py`` で確かめる）."""
+    import json
+
+    from axicavity_fem.shared.material_resolver import build_material_table_from_geometry
+
+    msh_path = Path(msh_path)
+    path = msh_path.with_name(msh_path.stem + ".materials.json")
+    payload = {"schema": "axicavity-fem-v21.materials/1", "mesh_file": msh_path.name,
+               "materials": build_material_table_from_geometry(geom)}
+    path.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
+    return path
 
 
 # 結果の種類 → (サンプル, solve の引数, post するか)。3.0.1 まで samples/ に置いていた結果（.gitignore で除外）と同じ解析

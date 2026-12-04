@@ -1,10 +1,12 @@
 # 周波数自動調整の例（Python スクリプト書き出しの活用）
 
-GUI の「ファイル」→「書き出し」→「Python スクリプト」で書き出したスクリプト（ver2.3 の Multi-Region Editor の
-[Export Python Script] と同じもの）は、次の形になっています。
+計算コアの `export_python_script_multi_region`（バージョン 2.3 / 3 の GUI の「Python 書き出し」と同じもの）で書き出した
+gmsh の Python スクリプトは、次の形になっています。
 
-> パラメータを持つ `.axiproj` プロジェクトがあれば、[`../parameter_scan/`](../parameter_scan/) の `Project` API
-> （寸法拘束も解き直す）を使う方法もあります。
+> バージョン 4 の GUI で作ったモデル（`.axicav`）のパラメータを振るときは、Windows 版の `AxiCavity-FEM.exe run`
+> （`--set` で値を変えると拘束と寸法も解き直す。Python から子プロセスで呼べる。ユーザーマニュアル 11 章）を使ってください。バージョン 4 の GUI の書き出し
+> （ファイル →［書き出し］→［gmsh の Python（.py）…］）は形を数で書くので、`user_vars` で変えられる変数はありません。
+> この例は、点の座標に式を持つ形状（バージョン 2.3 / 3 の `.gmshproj` から書き出したスクリプトや、下のデモ形状）向けです。
 
 ```python
 _SCALE = 0.001
@@ -40,7 +42,7 @@ if __name__ == '__main__':
 # デモ形状（ピルボックス）を自動生成して調整
 python tune_frequency.py
 
-# GUI から書き出したスクリプトを使う場合
+# 書き出したスクリプト（変数 a を持つもの）を使う場合
 python tune_frequency.py cavity_mesh.py --var a --target 2.856 --lo 30 --hi 60
 ```
 
