@@ -3,6 +3,19 @@
 All notable changes to this project are documented here.
 Versions follow [semantic versioning](https://semver.org/).
 
+## [4.0.2] — 2026-12-16 — exported field maps state their stored energy and losses
+
+The numbers of the solver and of `post` do not change; results of 4.0.1 need no action.
+
+### Added
+
+- **Exported field maps state their normalization.** The HDF5 attributes and the `#` header of the text file now hold
+  the stored energy and the losses of the field as written (after `scale_factor`): `stored_energy_J`, `wall_loss_W`,
+  `dielectric_loss_W` and `total_loss_W`, together with `normalization`, `scale_to_power_W` (when a target wall loss was
+  given) and `energy_note` (the convention). Until 4.0.1 the files held only `scale_factor`, which is relative to the
+  eigenvector as solved, so the normalization could not be read from them. Without a `post` result the losses are `nan`.
+  `export` also prints the values. The fields, the columns and the existing attributes do not change.
+
 ## [4.0.1] — 2026-12-04 — traveling waves: PEC on the periodic planes is not a wall
 
 **Re-run `post`** on traveling-wave results (TM0 and HOM) whose end planes z_min / z_max were labeled `PEC`. The

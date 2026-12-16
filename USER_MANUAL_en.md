@@ -761,6 +761,20 @@ Common options: `--scale-to-power P` (scales so that the wall loss is P [W]; req
 `--instant` (instantaneous real values for traveling-wave TM0; the default is the complex amplitude), `--time-phase`, `--format {h5,txt,both}`.
 The HDF5 `attrs` hold the metadata (frequency, phase, scale ...); the TXT file has the same content and the column names in its `#` header.
 
+The following items tell how the field is normalized (since 4.0.2; they are the values of **the field as written**, that is, after the scale factor).
+
+| Item | Description |
+|---|---|
+| `stored_energy_J` | Stored energy U [J] |
+| `wall_loss_W` | Wall loss [W] (equal to the given value when `--scale-to-power` is used) |
+| `dielectric_loss_W` | Dielectric loss [W] (0 without tanδ) |
+| `total_loss_W` | Dissipated power = wall loss + dielectric loss [W] |
+| `normalization`, `scale_to_power_W` | Whether a target wall loss or a scale factor was used; the target wall loss [W] (only when given) |
+| `scale_factor` | Factor applied to the eigenvector as solved |
+
+U and the losses are time averages for the whole mesh (one cell for traveling waves). They do not depend on the exported range or on `--instant`. The losses are for
+the conductivity used in post, so they are `nan` for results without post (U is still written). To convert to another U or power, multiply the field by √(wanted value / written value).
+
 For HOM with n >= 1, the wall loss P is the value for the e^{jnφ} field (|H| uniform around the full circumference). If you read the exported amplitude as the peak value of a mode with a cos(nφ) orientation,
 the wall loss of that mode is half of P (U is also half, and Q is the same).
 

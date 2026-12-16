@@ -44,6 +44,8 @@ def run(args) -> int:
     print(f"[export] type={meta['solver_type']} shape={meta['shape']} "
           f"mode={meta['mode_index']} f={meta['frequency_GHz']:.6f} GHz "
           f"scale={meta['scale_factor']:.4e}")
+    print(f"  U={meta['stored_energy_J']:.6e} J  P_wall={meta['wall_loss_W']:.6e} W  "
+          f"P_diel={meta['dielectric_loss_W']:.6e} W  P_total={meta['total_loss_W']:.6e} W")
     if args.fmt in ("h5", "both"):
         print(f"  HDF5: {base}.h5")
     if args.fmt in ("txt", "both"):

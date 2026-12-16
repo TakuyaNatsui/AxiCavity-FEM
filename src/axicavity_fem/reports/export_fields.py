@@ -11,6 +11,9 @@ ver2 の場再構成（:mod:`axicavity_fem.fem_tm0.field_recon` /
 
 定在波は実数値（peak）。進行波は既定で複素振幅（TM0 のみ Re/Im 分離出力）、
 ``instant=True`` で指定 ``time_phase`` の瞬時実数値。HOM は瞬時実数値のみ。
+
+ファイルには書き出した場の規格化が分かるように、その場の蓄積エネルギーと損失（``stored_energy_J``・``wall_loss_W``・
+``dielectric_loss_W``・``total_loss_W``）も書く（4.0.2）。
 """
 
 from __future__ import annotations
@@ -210,7 +213,8 @@ def export_fields(input_path, output, *, solver_type=None, mode=0, n=None,
         fmt: "h5"/"txt"/"both"。
 
     Returns:
-        サンプリングした data dict（場配列・座標・mask）。
+        サンプリングした data dict（場配列・座標・mask）。``_meta`` はファイルに書いたメタデータ
+        （書き出した場の蓄積エネルギー ``stored_energy_J`` と損失 ``*_loss_W`` を含む）。
     """
     data_in = read_results(input_path) if is_v2(input_path) \
         else load_v1_legacy(input_path)
@@ -226,16 +230,15 @@ def export_fields(input_path, output, *, solver_type=None, mode=0, n=None,
     is_traveling = analysis_type == "traveling"
     return_complex = (solver_type == "tm0") and is_traveling and (not instant)
 
+    # 保存された固有ベクトル（倍率 1）の U と損失
+    u_vector = _stored_vector_energy(data_in, solver_type, n, modeset, mode)
+    losses = _stored_vector_losses(data_in, solver_type, n, analysis_type, phase, mode, u_vector)
+
     # scale-to-power（post_process の P_loss から）
     if scale_to_power is not None:
-        p_loss = _lookup_p_loss(data_in, n, analysis_type, phase, mode)
-        if not p_loss or p_loss <= 0:
-            raise ValueError("--scale-to-power には post 済み (P_loss>0) が必要です。")
-        if solver_type == "tm0":
-            p_loss = _tm0_p_loss_of_stored_vector(
-                p_loss, _lookup_p_loss(data_in, n, analysis_type, phase, mode, key="U_stored"),
-                data_in["mesh"], modeset["eigenvectors"][mode])
-        scale = float(np.sqrt(scale_to_power / p_loss))
+        if losses is None or losses[0] <= 0:
+            raise ValueError("--scale-to-power には post 済み (P_loss>0, U_stored>0) が必要です。")
+        scale = float(np.sqrt(scale_to_power / losses[0]))
 
     field_at, fields = _build_field_fn(
         data_in, solver_type, mode, n, analysis_type, modeset,
@@ -268,6 +271,16 @@ def export_fields(input_path, output, *, solver_type=None, mode=0, n=None,
         "time_phase_deg": float(time_phase), "scale_factor": float(scale),
         "is_complex": bool(return_complex), "shape": shape,
     }
+    # 書き出した場（倍率を掛けた後）の規格化
+    if scale_to_power is not None:
+        meta["normalization"] = "target wall loss (scale_to_power)"
+        meta["scale_to_power_W"] = float(scale_to_power)
+    else:
+        meta["normalization"] = "stored eigenvector times scale_factor"
+    p_wall, p_diel = losses if losses is not None else (float("nan"), float("nan"))
+    meta.update(stored_energy_J=u_vector * scale ** 2, wall_loss_W=p_wall * scale ** 2,
+                dielectric_loss_W=p_diel * scale ** 2, total_loss_W=(p_wall + p_diel) * scale ** 2,
+                energy_note=_energy_note(solver_type, n))
 
     base, _ = os.path.splitext(output)
     if fmt in ("h5", "both"):
@@ -280,24 +293,57 @@ def export_fields(input_path, output, *, solver_type=None, mode=0, n=None,
     return data
 
 
-def _tm0_p_loss_of_stored_vector(p_loss, u_stored, mesh, eigenvector):
-    """post の P_loss を、h5 に保存された固有ベクトル（export が場を作る元）の壁損失に直す.
+def _stored_vector_energy(data_in, solver_type, n, modeset, mode) -> float:
+    """h5 に保存された固有ベクトル（export が場を作る元）の蓄積エネルギー U [J]（post_process と同じ式. post は要らない）."""
+    mesh = data_in["mesh"]
+    if solver_type == "tm0":
+        from ..fem_tm0.assembly import assemble_global_matrices
+        from ..shared.constants import MU0
+        from ..shared.mesh_loader import MeshData
+
+        _, m_global = assemble_global_matrices(MeshData(
+            nodes=mesh["vertices"], elements=mesh["simplices"], element_order=mesh["elem_order"]))
+        u = np.asarray(modeset["eigenvectors"][mode])
+        return float(np.pi * MU0 * np.real(np.vdot(u, m_global @ u)) / 2.0)
+
+    from ..fem_hom.field_recon import split_hom_dofs_rE
+    from ..fem_hom.post_process import _stored_energy
+    from ..shared.constants import EPS0
+
+    simplices, vertices = np.asarray(mesh["simplices"]), np.asarray(mesh["vertices"])
+    order, edge_index_map = mesh["elem_order"], mesh["edge_index_map"]
+    ev, ev_lt, face, rE_theta = split_hom_dofs_rE(
+        modeset["eigenvectors"][mode], mesh["num_edges"], len(simplices), len(vertices), order, n)
+    return float(_stored_energy(simplices, vertices, edge_index_map, order, ev, ev_lt, face, rE_theta, 0.5, EPS0,
+                                eps_r_per_element=mesh.get("eps_r_per_element")))
+
+
+def _stored_vector_losses(data_in, solver_type, n, analysis_type, phase, mode, u_vector):
+    """保存された固有ベクトルの壁損失と誘電体損失 ``(P_loss, P_diel)`` [W]. post の結果が無ければ ``None``.
 
     TM0 の post は軸上ピーク E_z = 1 V/m に規格化して U・P_loss を計算するが、固有ベクトルは solve の値のまま
     保存される。U と P_loss は同じ規格化なので P_loss/U は規格化によらない（3.0.0 以前の進行波の post でも）。
-    これに保存された固有ベクトルの U（post_process と同じ式）を掛ける。
+    これに保存された固有ベクトルの U を掛ける。HOM の post の P_loss は固有ベクトルそのものの値。
+    P_diel は HOM も比で直す（3.0.0 以前の定在波は U と P_diel がそろって 2 倍）。
     """
-    from ..fem_tm0.assembly import assemble_global_matrices
-    from ..shared.constants import MU0
-    from ..shared.mesh_loader import MeshData
+    def look(key):
+        return _lookup_p_loss(data_in, n, analysis_type, phase, mode, key=key)
 
-    if not u_stored or u_stored <= 0:
-        raise ValueError("--scale-to-power には post 済み (U_stored>0) が必要です。")
-    _, m_global = assemble_global_matrices(MeshData(
-        nodes=mesh["vertices"], elements=mesh["simplices"], element_order=mesh["elem_order"]))
-    u = np.asarray(eigenvector)
-    u_of_vector = np.pi * MU0 * np.real(np.vdot(u, m_global @ u)) / 2.0
-    return p_loss * float(u_of_vector) / u_stored
+    p_loss, u_stored = look("P_loss"), look("U_stored")
+    if p_loss is None or not u_stored or u_stored <= 0:
+        return None
+    if solver_type == "tm0":
+        p_loss = p_loss * u_vector / u_stored
+    return float(p_loss), float(look("P_diel") * u_vector / u_stored)
+
+
+def _energy_note(solver_type, n) -> str:
+    """書き込む U と損失の約束（ファイルだけで読めるように。英数字だけ）."""
+    note = ("stored energy and losses of the exported field (after scale_factor), time-averaged, for the whole mesh "
+            "volume; losses are nan if post has not been run")
+    if solver_type == "hom" and n >= 1:
+        note += "; field varies as exp(j*n*phi), halve them for a cos(n*phi) mode with the same peak values"
+    return note
 
 
 def _lookup_p_loss(data_in, n, analysis_type, phase, mode, key="P_loss"):
