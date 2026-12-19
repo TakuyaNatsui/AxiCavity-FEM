@@ -5,7 +5,7 @@ CAD-grade parametric sketcher (Windows application), mesh generation, post-proce
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
-[![Tests](https://img.shields.io/badge/tests-415%20passing-brightgreen.svg)](tests/)
+[![Tests](https://img.shields.io/badge/tests-428%20passing-brightgreen.svg)](tests/)
 [![Release](https://img.shields.io/github/v/release/TakuyaNatsui/AxiCavity-FEM)](https://github.com/TakuyaNatsui/AxiCavity-FEM/releases)
 
 日本語版 README は [README.ja.md](README.ja.md) にあります。
@@ -99,7 +99,7 @@ TM0 `R_over_Q` excludes the transit-time factor since 3.0.2 (the old value is `R
 
 ### Windows: the application (no Python needed)
 
-Download `AxiCavity-FEM-4.0.2-win64.zip` from
+Download `AxiCavity-FEM-4.0.3-win64.zip` from
 [Releases](https://github.com/TakuyaNatsui/AxiCavity-FEM/releases), unzip it anywhere, and run
 `AxiCavity-FEM.exe`. Keep the whole folder together. The executable is not code-signed, so Windows
 SmartScreen may ask once ("More info" → "Run anyway"). It includes the GUI, Intel MKL PARDISO for large
@@ -262,7 +262,7 @@ If this code contributes to published work, please cite it:
 @software{AxiCavityFEM,
   author  = {Natsui, Takuya},
   title   = {{AxiCavity-FEM}: a 2-D axisymmetric finite-element solver for RF cavity resonant modes},
-  version = {4.0.2},
+  version = {4.0.3},
   year    = {2026},
   url     = {https://github.com/TakuyaNatsui/AxiCavity-FEM}
 }

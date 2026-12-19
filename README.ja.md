@@ -5,7 +5,7 @@
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
-[![Tests](https://img.shields.io/badge/tests-415%20passing-brightgreen.svg)](tests/)
+[![Tests](https://img.shields.io/badge/tests-428%20passing-brightgreen.svg)](tests/)
 [![Release](https://img.shields.io/github/v/release/TakuyaNatsui/AxiCavity-FEM)](https://github.com/TakuyaNatsui/AxiCavity-FEM/releases)
 
 English README: [README.md](README.md)
@@ -88,7 +88,7 @@ AxiCavity-FEM は回転体の (z, r) 半平面でヘルムホルツ方程式を�
 
 ### Windows 版（Python 不要）
 
-[Releases](https://github.com/TakuyaNatsui/AxiCavity-FEM/releases) から `AxiCavity-FEM-4.0.2-win64.zip` を取得して
+[Releases](https://github.com/TakuyaNatsui/AxiCavity-FEM/releases) から `AxiCavity-FEM-4.0.3-win64.zip` を取得して
 好きな場所に展開し、`AxiCavity-FEM.exe` を起動します。フォルダの中身はまとめて使ってください。コード署名をしていないので、
 初回に Windows の SmartScreen が出ることがあります（「詳細情報」→「実行」）。GUI・大きなメッシュ用の Intel MKL PARDISO・
 3D 表示を含み、メッシュは同梱のメッシャ（gmsh）が作ります。同じ EXE でコマンドライン（`AxiCavity-FEM.exe solve …`）と
@@ -235,7 +235,7 @@ c/(20 r_max) より低い HOM のモード、約 3 µm より細かいメッシ�
 @software{AxiCavityFEM,
   author  = {Natsui, Takuya},
   title   = {{AxiCavity-FEM}: a 2-D axisymmetric finite-element solver for RF cavity resonant modes},
-  version = {4.0.2},
+  version = {4.0.3},
   year    = {2026},
   url     = {https://github.com/TakuyaNatsui/AxiCavity-FEM}
 }

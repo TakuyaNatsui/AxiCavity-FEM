@@ -3,6 +3,15 @@
 All notable changes to this project are documented here.
 Versions follow [semantic versioning](https://semver.org/).
 
+## [4.0.3] — 2026-12-19 — exporting field maps of models with negative z
+
+### Fixed
+
+- **Exporting a field map of a model with negative z stopped** with "the command arguments are not correct" (area, line
+  and axis, in the GUI since 3.0.0). The command line read a value such as `-0.0355,0.0355` after `--z-range` as an option name.
+  Values that begin with a negative number are now accepted after every option (`--z-range`, `--p1`, `--p2`, `--time-phase
+  -1e-05`, `solve -p -60,60` ...). The calculation and the files do not change.
+
 ## [4.0.2] — 2026-12-16 — exported field maps state their stored energy and losses
 
 The numbers of the solver and of `post` do not change; results of 4.0.1 need no action.

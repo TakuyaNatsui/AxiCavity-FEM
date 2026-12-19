@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 import argparse
+import re
 import sys
 
 from axicavity_fem import __version__
@@ -20,8 +21,40 @@ from axicavity_fem import __version__
 from ..shared.cli_common import add_common_solver_args
 
 
+_NEGATIVE_VALUE = re.compile(r"-\.?\d")
+
+
+def _join_negative_values(argv: list[str]) -> list[str]:
+    """負の数で始まる値を直前のオプションにつなぐ（``--z-range -0.03,0.03`` → ``--z-range=-0.03,0.03``）.
+
+    argparse は ``-`` で始まる引数を、``-5``・``-0.5`` のような 1 つの数だけ値とみなし、``-0.03,0.03``・``-60:60:20``・
+    ``-1e-05`` はオプション名と読んで「値がない」と止まる（z が負から始まる形の場の書き出しが GUI でも止まった。4.0.3 で修正）。
+    """
+    out: list[str] = []
+    for arg in argv:
+        option = out[-1] if out else ""
+        if (_NEGATIVE_VALUE.match(arg) and option.startswith("-") and "=" not in option
+                and not _NEGATIVE_VALUE.match(option)):
+            if option.startswith("--"):
+                out[-1] = f"{option}={arg}"
+                continue
+            if len(option) == 2:                 # -p -60,60 → -p-60,60
+                out[-1] = option + arg
+                continue
+        out.append(arg)
+    return out
+
+
+class _Parser(argparse.ArgumentParser):
+    """負の数で始まる値を受け付ける ``ArgumentParser``（サブコマンドも同じクラスになる）."""
+
+    def parse_known_args(self, args=None, namespace=None):
+        args = sys.argv[1:] if args is None else args
+        return super().parse_known_args(_join_negative_values(list(args)), namespace)
+
+
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
+    parser = _Parser(
         prog="axicavity-fem",
         description="軸対称空洞共振モードの 2D FEM 解析 (TM0 / HOM 統合)",
     )
